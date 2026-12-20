@@ -122,7 +122,7 @@ private struct LibraryView: View {
                 }
 
                 Section {
-                    Text("Thư viện hiện hỗ trợ nhập, lưu cục bộ, tìm kiếm, chia sẻ và xóa tệp. Chức năng ký/cài đặt IPA chưa được tích hợp.")
+                    Text("Thư viện hỗ trợ nhập, lưu cục bộ, tìm kiếm, chia sẻ và xóa tệp. Ký IPA được thực hiện qua quy trình GitHub Actions riêng khi đã cấu hình chứng chỉ hợp lệ.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -477,7 +477,7 @@ private struct ProjectView: View {
                     Label("Project", systemImage: "hammer")
                 }
                 Section("Phần chưa hoàn tất") {
-                    Text("Ký IPA, cài đặt ứng dụng, xác thực VIP Admin, backend Cloud và đồng bộ dữ liệu chưa được triển khai.")
+                    Text("VIP Admin và Cloud đã có luồng API trong ứng dụng. Backend cần được triển khai cùng bucket S3; ký IPA cần chứng chỉ Apple hợp lệ trong GitHub Secrets. Tính năng BETA và cài đặt IPA trực tiếp trong ứng dụng vẫn chưa được triển khai.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
