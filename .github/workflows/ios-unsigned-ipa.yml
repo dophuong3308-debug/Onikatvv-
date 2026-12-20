@@ -30,6 +30,7 @@ jobs:
       - name: Build unsigned iOS app
         run: |
           set -o pipefail
+          mkdir -p build
           xcodebuild \
             -project TrollStoreAllInOne.xcodeproj \
             -scheme TrollStoreAllInOne \
@@ -38,21 +39,34 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
-            build
+            build 2>&1 | tee build/xcodebuild.log
 
       - name: Package unsigned IPA
+        if: success()
         run: |
+          set -e
           APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/Troll Store.app"
           test -d "$APP_PATH"
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
           cd build
           /usr/bin/zip -qry Troll_Store_UNSIGNED.ipa Payload
+          unzip -t Troll_Store_UNSIGNED.ipa
 
       - name: Upload IPA artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Troll-Store-unsigned-IPA
           path: build/Troll_Store_UNSIGNED.ipa
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Troll-Store-build-log
+          path: build/xcodebuild.log
+          if-no-files-found: ignore
           retention-days: 14
