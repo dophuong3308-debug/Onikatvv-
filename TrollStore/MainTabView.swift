@@ -19,34 +19,68 @@ private enum StoreTab: String, CaseIterable {
     }
 }
 
+private extension Notification.Name {
+    static let trollStoreRefreshRequested = Notification.Name("TrollStoreRefreshRequested")
+}
+
 struct MainTabView: View {
     @State private var selection: StoreTab = .library
+    @State private var isRefreshing = false
     @StateObject private var api = RemoteAPI()
 
     var body: some View {
-        TabView(selection: $selection) {
-            LibraryView()
-                .environmentObject(api)
-                .tabItem { Label(StoreTab.library.rawValue, systemImage: StoreTab.library.symbol) }
-                .tag(StoreTab.library)
-            BetaView()
-                .environmentObject(api)
-                .tabItem { Label(StoreTab.beta.rawValue, systemImage: StoreTab.beta.symbol) }
-                .tag(StoreTab.beta)
-            AdminView()
-                .environmentObject(api)
-                .tabItem { Label(StoreTab.admin.rawValue, systemImage: StoreTab.admin.symbol) }
-                .tag(StoreTab.admin)
-            CloudView()
-                .environmentObject(api)
-                .tabItem { Label(StoreTab.cloud.rawValue, systemImage: StoreTab.cloud.symbol) }
-                .tag(StoreTab.cloud)
-            ProjectView()
-                .environmentObject(api)
-                .tabItem { Label(StoreTab.project.rawValue, systemImage: StoreTab.project.symbol) }
-                .tag(StoreTab.project)
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Troll Store")
+                        .font(.headline.bold())
+                    Text("VIP PRO · IPA · TIPA · TAR · ZIP")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    isRefreshing = true
+                    NotificationCenter.default.post(name: .trollStoreRefreshRequested, object: nil)
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(500))
+                        isRefreshing = false
+                    }
+                } label: {
+                    Label("Làm mới", systemImage: "arrow.clockwise")
+                }
+                .labelStyle(.titleAndIcon)
+                .buttonStyle(.bordered)
+                .disabled(isRefreshing)
+                .accessibilityHint("Tải lại dữ liệu và trạng thái của các khu vực ứng dụng")
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 10)
+
+            TabView(selection: $selection) {
+                LibraryView()
+                    .environmentObject(api)
+                    .tabItem { Label(StoreTab.library.rawValue, systemImage: StoreTab.library.symbol) }
+                    .tag(StoreTab.library)
+                BetaView()
+                    .environmentObject(api)
+                    .tabItem { Label(StoreTab.beta.rawValue, systemImage: StoreTab.beta.symbol) }
+                    .tag(StoreTab.beta)
+                AdminView()
+                    .environmentObject(api)
+                    .tabItem { Label(StoreTab.admin.rawValue, systemImage: StoreTab.admin.symbol) }
+                    .tag(StoreTab.admin)
+                CloudView()
+                    .environmentObject(api)
+                    .tabItem { Label(StoreTab.cloud.rawValue, systemImage: StoreTab.cloud.symbol) }
+                    .tag(StoreTab.cloud)
+                ProjectView()
+                    .environmentObject(api)
+                    .tabItem { Label(StoreTab.project.rawValue, systemImage: StoreTab.project.symbol) }
+                    .tag(StoreTab.project)
+            }
+            .tint(.indigo)
         }
-        .tint(.indigo)
     }
 }
 
@@ -134,6 +168,9 @@ private struct LibraryView: View {
                 }
             }
             .navigationTitle("Thư viện")
+            .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
+                store.reload()
+            }
             .searchable(text: $searchText, prompt: "Tìm tên tệp")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -232,6 +269,9 @@ private struct BetaView: View {
                 }
             }
             .navigationTitle("BETA / VIP")
+            .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
+                if api.isAuthenticated { Task { await refreshVIP() } }
+            }
             .task {
                 if api.isAuthenticated { await refreshVIP() }
             }
@@ -341,6 +381,21 @@ private struct AdminView: View {
                 }
             }
             .navigationTitle("VIP Admin")
+            .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
+                if api.isAuthenticated { Task { await reloadAdminOverview() } }
+            }
+        }
+    }
+
+    @MainActor
+    private func reloadAdminOverview() async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            overview = try await api.adminOverview(base: cloudAddress)
+            status = "Đã làm mới dữ liệu quản trị."
+        } catch {
+            status = error.localizedDescription
         }
     }
 
@@ -477,6 +532,9 @@ private struct CloudView: View {
                 }
             }
             .navigationTitle("Cloud")
+            .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
+                if api.isAuthenticated { Task { await refreshFiles() } }
+            }
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
                 switch result {
                 case .success(let urls):
