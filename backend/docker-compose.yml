@@ -6,9 +6,12 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ./data:/app/data
+      - troll-store-data:/app/data
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 3
+
+volumes:
+  troll-store-data:
