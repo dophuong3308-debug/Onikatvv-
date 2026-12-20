@@ -1,0 +1,163 @@
+name: Build signed Troll Store IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  signed-build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      IOS_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+      IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+      IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+      IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+      BUNDLE_ID: com.dophuong3308.trollstore.vip
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate signing configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in IOS_CERTIFICATE_P12_BASE64 IOS_CERTIFICATE_PASSWORD IOS_PROVISIONING_PROFILE_BASE64 IOS_TEAM_ID; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Missing GitHub Actions secret: $key"
+              exit 1
+            fi
+          done
+          if [[ ! "$IOS_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]; then
+            echo "::error::IOS_TEAM_ID must be a 10-character Apple Team ID."
+            exit 1
+          fi
+
+      - name: Install signing certificate and provisioning profile
+        id: signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/signing "$HOME/Library/MobileDevice/Provisioning Profiles"
+          KEYCHAIN_PATH="$RUNNER_TEMP/troll-store-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          printf '%s' "$IOS_CERTIFICATE_P12_BASE64" | base64 --decode > build/signing/certificate.p12
+          printf '%s' "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > build/signing/profile.mobileprovision
+          security import build/signing/certificate.p12 -k "$KEYCHAIN_PATH" -P "$IOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
+          security default-keychain -d user -s "$KEYCHAIN_PATH"
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -q "Apple Distribution"
+          security cms -D -i build/signing/profile.mobileprovision > build/signing/profile.plist
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' build/signing/profile.plist)
+          PROFILE_TEAM=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' build/signing/profile.plist)
+          PROFILE_APP_ID=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' build/signing/profile.plist)
+          if [[ "$PROFILE_TEAM" != "$IOS_TEAM_ID" ]]; then
+            echo "::error::Provisioning profile Team ID does not match IOS_TEAM_ID."
+            exit 1
+          fi
+          case "$PROFILE_APP_ID" in
+            "$IOS_TEAM_ID.$BUNDLE_ID"|"$IOS_TEAM_ID."*)
+              ;;
+            *)
+              echo "::error::Provisioning profile does not match the app bundle identifier."
+              exit 1
+              ;;
+          esac
+          cp build/signing/profile.mobileprovision "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          echo "profile_uuid=$PROFILE_UUID" >> "$GITHUB_OUTPUT"
+          rm -f build/signing/certificate.p12 build/signing/profile.mobileprovision build/signing/profile.plist
+
+      - name: Select Xcode and generate project
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Archive signed iOS app
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project TrollStoreAllInOne.xcodeproj \
+            -scheme TrollStoreAllInOne \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/TrollStore.xcarchive \
+            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="$IOS_TEAM_ID" \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="${{ steps.signing.outputs.profile_uuid }}" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            archive 2>&1 | tee build/signed-archive.log
+
+      - name: Export and verify signed IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > build/ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>ad-hoc</string>
+            <key>teamID</key><string>$IOS_TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>$BUNDLE_ID</key><string>${{ steps.signing.outputs.profile_uuid }}</string>
+            </dict>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath build/TrollStore.xcarchive \
+            -exportPath build/signed-export \
+            -exportOptionsPlist build/ExportOptions.plist
+          IPA_PATH="$(find build/signed-export -maxdepth 1 -name '*.ipa' -print -quit)"
+          test -n "$IPA_PATH"
+          mkdir -p build/verify
+          ditto -x -k "$IPA_PATH" build/verify
+          APP_PATH="build/verify/Payload/Troll Store.app"
+          test -d "$APP_PATH"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          codesign -dv --verbose=4 "$APP_PATH" 2> build/codesign-verification.txt
+          grep -q "Authority=Apple Distribution" build/codesign-verification.txt
+          cp "$IPA_PATH" build/Troll_Store_SIGNED.ipa
+          unzip -t build/Troll_Store_SIGNED.ipa
+
+      - name: Upload signed IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Troll-Store-signed-IPA
+          path: build/Troll_Store_SIGNED.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload signing logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Troll-Store-signing-logs
+          path: |
+            build/signed-archive.log
+            build/codesign-verification.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Remove temporary signing keychain
+        if: always()
+        shell: bash
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/troll-store-signing.keychain-db"
+          security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true
+          rm -rf build/signing
