@@ -3,8 +3,8 @@ services:
     build: .
     restart: unless-stopped
     env_file: .env
-    ports:
-      - "8080:8080"
+    expose:
+      - "8080"
     volumes:
       - troll-store-data:/app/data
     healthcheck:
@@ -12,6 +12,27 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+      start_period: 15s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      troll-store-api:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in backend/.env}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in backend/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
 
 volumes:
   troll-store-data:
+  caddy-data:
+  caddy-config:
