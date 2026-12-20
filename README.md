@@ -10,17 +10,26 @@ A SwiftUI iOS project generated with XcodeGen.
 - **Cloud:** saves a server address and checks its `/health` endpoint. No hosted backend or 100 GB storage is included yet.
 - **Project:** displays project information and implementation status.
 
-## Build an unsigned IPA
+## Download the IPA and source project
 
-GitHub Actions uses a macOS runner and XcodeGen.
+GitHub Actions builds three downloadable artifacts from the same commit:
 
-1. Open the **Actions** tab.
-2. Select **Build Troll Store unsigned IPA**.
-3. Choose **Run workflow**.
-4. After a successful run, download the `Troll-Store-unsigned-IPA` artifact.
-5. If the build fails, download `Troll-Store-build-log` to inspect the compiler output.
+1. **Troll-Store-unsigned-IPA** — the iOS `.ipa` file.
+2. **Troll-Store-source-ZIP** — the complete committed source project as a `.zip`.
+3. **Troll-Store-complete-package** — one ZIP containing both the IPA and source ZIP.
 
-The generated IPA is **unsigned** and must be signed with a valid signing method before installation. A successful workflow run is required before the IPA can be considered build-verified.
+To download:
+
+1. Open the repository's **Actions** tab.
+2. Open the latest successful **Build Troll Store IPA and source packages** run.
+3. Scroll to **Artifacts** and download the package you want.
+4. On iPhone, download the IPA artifact (or the combined package, then extract the IPA) and import the IPA into ESign.
+
+The IPA is **unsigned**. It must be signed with a valid certificate and provisioning profile before installation. No certificate, password, or signing bypass is included. GitHub Actions artifacts are temporary and expire after 30 days; download and save the files.
+
+## Build verification
+
+The workflow checks that the app bundle exists, creates the IPA, verifies the ZIP structure, and checks that the app's Info.plist is inside the IPA. A successful workflow run confirms packaging completed; it does not mean the IPA is signed or installable before signing.
 
 ## Not implemented yet
 
