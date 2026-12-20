@@ -11,6 +11,7 @@ on:
       - "README.md"
       - ".gitignore"
       - ".github/workflows/ios-unsigned-ipa.yml"
+      - ".github/workflows/ios-signed-ipa.yml"
 
 permissions:
   contents: read
