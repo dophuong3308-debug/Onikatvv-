@@ -625,7 +625,7 @@ private struct CloudView: View {
     }
 
     private var isValidEmail: Bool {
-        normalizedEmail.range(of: #"^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"#, options: .regularExpression) != nil
+        normalizedEmail.range(of: #"^[^\s@]+@[^\s@]+\.[^\s@]+$"#, options: .regularExpression) != nil
             && normalizedEmail.count <= 254
     }
 
