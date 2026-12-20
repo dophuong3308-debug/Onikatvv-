@@ -1,0 +1,83 @@
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { randomBytes } from "node:crypto";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const bcrypt = require("bcryptjs");
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+test("auth, admin authorization, quota metadata and health endpoints", async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), "troll-store-api-"));
+  const port = 18000 + Math.floor(Math.random() * 20000);
+  const adminPassword = "A-long-admin-password-2026!";
+  const adminHash = await bcrypt.hash(adminPassword, 4);
+  const env = {
+    ...process.env,
+    NODE_ENV: "test",
+    PORT: String(port),
+    JWT_SECRET: randomBytes(48).toString("hex"),
+    DATABASE_PATH: path.join(dir, "test.sqlite"),
+    ADMIN_EMAIL: "admin@example.test",
+    ADMIN_PASSWORD_HASH: adminHash,
+    USER_STORAGE_QUOTA_BYTES: "107374182400",
+    MAX_UPLOAD_BYTES: "1048576",
+    S3_ENDPOINT: "http://127.0.0.1:9000",
+    S3_REGION: "us-east-1",
+    S3_BUCKET: "test-bucket",
+    S3_ACCESS_KEY_ID: "test-access",
+    S3_SECRET_ACCESS_KEY: "test-secret"
+  };
+  const child = spawn(process.execPath, ["src/server.js"], { cwd: path.resolve("backend"), env, stdio: "ignore" });
+  t.after(async () => {
+    child.kill("SIGTERM");
+    await rm(dir, { recursive: true, force: true });
+  });
+  const base = `http://127.0.0.1:${port}`;
+  let healthy = false;
+  for (let i = 0; i < 60; i++) {
+    try {
+      const response = await fetch(base + "/health");
+      if (response.ok) { healthy = true; break; }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  assert.equal(healthy, true, "API should start and answer health checks");
+
+  const registered = await fetch(base + "/api/auth/register", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "user@example.test", password: "A-long-user-password-2026!" })
+  });
+  assert.equal(registered.status, 201);
+  const user = await registered.json();
+  assert.equal(user.user.role, "user");
+  assert.equal(user.quotaBytes, 107374182400);
+
+  const forbidden = await fetch(base + "/api/admin/overview", {
+    headers: { authorization: `Bearer ${user.token}` }
+  });
+  assert.equal(forbidden.status, 403);
+
+  const adminLogin = await fetch(base + "/api/auth/login", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "admin@example.test", password: adminPassword })
+  });
+  assert.equal(adminLogin.status, 200);
+  const admin = await adminLogin.json();
+  assert.equal(admin.user.role, "admin");
+
+  const overview = await fetch(base + "/api/admin/overview", {
+    headers: { authorization: `Bearer ${admin.token}` }
+  });
+  assert.equal(overview.status, 200);
+  const metrics = await overview.json();
+  assert.equal(metrics.users, 2);
+
+  const files = await fetch(base + "/api/cloud/files", {
+    headers: { authorization: `Bearer ${user.token}` }
+  });
+  assert.equal(files.status, 200);
+  assert.deepEqual((await files.json()).files, []);
+});
