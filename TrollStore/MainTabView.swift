@@ -196,7 +196,7 @@ private struct BetaView: View {
                 Section("Trạng thái VIP") {
                     if api.isAuthenticated {
                         Label(isVIP ? "VIP đang hoạt động" : "Chưa có quyền VIP", systemImage: isVIP ? "checkmark.seal.fill" : "seal")
-                            .foregroundStyle(isVIP ? .green : .secondary)
+                            .foregroundStyle(isVIP ? Color.green : Color.secondary)
                         if let expiresAt {
                             LabeledContent("Hết hạn", value: expiresAt)
                         }
