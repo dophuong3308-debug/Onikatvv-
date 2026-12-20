@@ -1,4 +1,4 @@
-name: Build Troll Store unsigned IPA
+name: Build Troll Store IPA and source packages
 
 on:
   workflow_dispatch:
@@ -8,6 +8,10 @@ on:
       - "TrollStore/**"
       - "project.yml"
       - ".github/workflows/ios-unsigned-ipa.yml"
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
   build:
@@ -41,26 +45,63 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build 2>&1 | tee build/xcodebuild.log
 
-      - name: Package unsigned IPA
-        if: success()
+      - name: Package and validate unsigned IPA
         run: |
-          set -e
+          set -euo pipefail
           APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/Troll Store.app"
           test -d "$APP_PATH"
-          mkdir -p build/Payload
-          cp -R "$APP_PATH" build/Payload/
-          cd build
-          /usr/bin/zip -qry Troll_Store_UNSIGNED.ipa Payload
-          unzip -t Troll_Store_UNSIGNED.ipa
+          mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent build/ipa/Payload build/Troll_Store_UNSIGNED.ipa
+          unzip -t build/Troll_Store_UNSIGNED.ipa
+          unzip -l build/Troll_Store_UNSIGNED.ipa | grep -q 'Payload/Troll Store.app/Info.plist'
+
+      - name: Package complete source ZIP
+        run: |
+          set -euo pipefail
+          git archive --format=zip --output=build/Troll_Store_Source.zip HEAD
+          unzip -t build/Troll_Store_Source.zip
+
+      - name: Create combined download package
+        run: |
+          set -euo pipefail
+          mkdir -p build/complete
+          cp build/Troll_Store_UNSIGNED.ipa build/complete/
+          cp build/Troll_Store_Source.zip build/complete/
+          cat > build/complete/README.txt <<'EOF'
+          Troll Store download package
+
+          Troll_Store_UNSIGNED.ipa: unsigned iOS app. Import into a signing tool such as ESign and sign it with your own valid certificate/profile before installation.
+          Troll_Store_Source.zip: complete committed source project.
+
+          The IPA is unsigned. This package does not contain signing certificates or passwords.
+          EOF
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent build/complete build/Troll_Store_Complete_Package.zip
+          unzip -t build/Troll_Store_Complete_Package.zip
 
       - name: Upload IPA artifact
-        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Troll-Store-unsigned-IPA
           path: build/Troll_Store_UNSIGNED.ipa
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
+
+      - name: Upload source ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Troll-Store-source-ZIP
+          path: build/Troll_Store_Source.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload combined package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Troll-Store-complete-package
+          path: build/Troll_Store_Complete_Package.zip
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload build log
         if: always()
@@ -69,4 +110,4 @@ jobs:
           name: Troll-Store-build-log
           path: build/xcodebuild.log
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 30
