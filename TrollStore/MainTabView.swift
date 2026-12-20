@@ -949,6 +949,7 @@ private struct ProjectView: View {
     var body: some View {
         NavigationStack {
             List {
+                FaceIDSettingsSection()
                 Section("Dự án") {
                     LabeledContent("Tên", value: "Troll Store VIP All-in-One")
                     LabeledContent("Nền tảng", value: "iOS 16 trở lên")
