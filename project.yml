@@ -18,3 +18,17 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGNING_ALLOWED: NO
+  CloudDesktop:
+    type: application
+    platform: iOS
+    sources:
+      - path: CloudDesktop
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dophuong3308.clouddesktop
+        PRODUCT_NAME: "Cloud Desktop"
+        INFOPLIST_KEY_CFBundleDisplayName: "Cloud Desktop"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
