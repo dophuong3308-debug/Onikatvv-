@@ -246,6 +246,7 @@ final class RemoteAPI: ObservableObject {
             throw NSError(domain: "TrollStoreAPI", code: 3, userInfo: [NSLocalizedDescriptionKey: "Phản hồi máy chủ không hợp lệ."])
         }
         guard (200..<300).contains(http.statusCode) else {
+            if http.statusCode == 401 { TokenVault.clear(); isAuthenticated = false }
             let message = data.flatMap { try? JSONDecoder().decode(APIErrorResponse.self, from: $0).error }
                 ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
             throw NSError(domain: "TrollStoreAPI", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: message])
