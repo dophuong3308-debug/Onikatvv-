@@ -1,36 +1,54 @@
 # Troll Store ( VIP PRO IPA , TIPA , TAR OR ZIP )
 
-A SwiftUI iOS project generated with XcodeGen.
+A SwiftUI iOS 16+ project generated with XcodeGen. The app combines five areas: Thư viện, BETA, VIP Admin, Cloud, and Project.
 
-## App sections
+## Current app features
 
-- **Thư viện:** imports supported files into the app's local Documents directory, lists them, searches by filename, shares them, and deletes them.
-- **BETA:** placeholder area for future beta features.
-- **VIP Admin:** admin interface placeholder. Authentication is not implemented.
-- **Cloud:** saves a server address and checks its `/health` endpoint. No hosted backend or 100 GB storage is included yet.
-- **Project:** displays project information and implementation status.
+- **Thư viện:** imports supported IPA/TIPA/ZIP/TAR/GZ files into local Documents storage, lists, searches, shares, and deletes them.
+- **VIP Admin:** signs in against the backend and displays server-side admin overview data. Admin role is enforced by the API, not by a client-side switch.
+- **Cloud:** account registration/login, Keychain token storage, quota display, upload/list/download/delete against an S3-compatible backend. Upload staging is file-based rather than loading the entire file into app memory.
+- **BETA:** currently a placeholder for future beta features.
+- **Project:** project information and feature status.
 
-## Download the IPA and source project
+## Backend deployment — required for real Cloud and VIP Admin
 
-GitHub Actions builds three downloadable artifacts from the same commit:
+The backend is in `backend/`. It uses Node.js 22, SQLite for account/file metadata, bcrypt password hashing, short-lived JWTs, rate limits, owner-scoped file access, and S3-compatible object storage.
 
-1. **Troll-Store-unsigned-IPA** — the iOS `.ipa` file.
-2. **Troll-Store-source-ZIP** — the complete committed source project as a `.zip`.
-3. **Troll-Store-complete-package** — one ZIP containing both the IPA and source ZIP.
+1. Provision an S3-compatible bucket (for example Cloudflare R2 or MinIO) and a bucket-scoped access key.
+2. Copy `backend/.env.example` to `backend/.env`. Set a random 32+ character `JWT_SECRET`, admin email, bcrypt hash, S3 endpoint/bucket/region/credentials, and the public HTTPS API URL.
+3. Generate an admin password hash locally with `cd backend && npm install && npm run admin-hash -- 'a-long-unique-password'`. Keep the password and hash private.
+4. Deploy with `docker compose up -d --build` from `backend/`, behind an HTTPS reverse proxy.
+5. Set the app's Cloud API address to the deployed HTTPS URL. Create a normal account in the app; sign in to VIP Admin with the provisioned admin account.
 
-To download:
+The default per-user quota is **100 GiB (107,374,182,400 bytes)**. This is an enforced account quota, not free or pre-purchased capacity. Actual available storage, backup, retention, availability, and cost depend on the S3 provider and bucket plan. The backend does not create or pay for a storage account. Configure provider-side lifecycle/versioning and independent backups before storing important data.
 
-1. Open the repository's **Actions** tab.
-2. Open the latest successful **Build Troll Store IPA and source packages** run.
-3. Scroll to **Artifacts** and download the package you want.
-4. On iPhone, download the IPA artifact (or the combined package, then extract the IPA) and import the IPA into ESign.
+API routes and deployment details: [backend/README.md](backend/README.md).
 
-The IPA is **unsigned**. It must be signed with a valid certificate and provisioning profile before installation. No certificate, password, or signing bypass is included. GitHub Actions artifacts are temporary and expire after 30 days; download and save the files.
+## IPA build and signing
 
-## Build verification
+### Unsigned IPA
 
-The workflow checks that the app bundle exists, creates the IPA, verifies the ZIP structure, and checks that the app's Info.plist is inside the IPA. A successful workflow run confirms packaging completed; it does not mean the IPA is signed or installable before signing.
+GitHub Actions workflow **Build Troll Store IPA and source packages** builds and validates an unsigned IPA and exports the source ZIP and combined ZIP. Open Actions, choose the latest successful run, then download its artifacts.
 
-## Not implemented yet
+### Optional signed IPA
 
-IPA signing and installation, VIP authentication/licensing, remote Cloud backup/restore, and production backend services are not implemented. No fake certificates, credentials, or cloud storage are bundled.
+The separate **Build signed Troll Store IPA** workflow is manual and requires these repository Actions secrets:
+
+- `IOS_CERTIFICATE_P12_BASE64`: base64-encoded Apple Distribution P12.
+- `IOS_CERTIFICATE_PASSWORD`: password for that P12.
+- `IOS_PROVISIONING_PROFILE_BASE64`: base64-encoded Ad Hoc provisioning profile matching the app bundle ID.
+- `IOS_TEAM_ID`: 10-character Apple Developer Team ID.
+
+Add them under GitHub repository Settings → Secrets and variables → Actions. Do not commit certificates, profiles, passwords, or private keys and do not paste them into chat. Run the signed workflow manually after the secrets are configured. The workflow checks the team and bundle identifier, signs, verifies the app signature, and uploads a signed IPA artifact. The workflow cannot produce a signed IPA until valid Apple signing assets are supplied.
+
+## Security notes
+
+- API requires HTTPS except localhost development.
+- Admin account is provisioned through server environment variables; there is no default password.
+- User passwords are bcrypt-hashed; bearer tokens are kept in the iOS Keychain and expire after 12 hours.
+- Storage objects are private; downloads use short-lived signed URLs.
+- Never expose the S3 secret key, database, Docker data directory, or server environment file publicly.
+
+## Verification status
+
+The source changes and CI checks must pass before calling this release build verified. Backend deployment, a real S3 bucket, Apple signing secrets, and an actual signed device installation are external prerequisites and are not claimed as completed by a source-code commit.
