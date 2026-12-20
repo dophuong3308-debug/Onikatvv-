@@ -7,7 +7,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import Database from "better-sqlite3";
 import multer from "multer";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { mkdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
@@ -38,6 +38,13 @@ CREATE TABLE IF NOT EXISTS files (
  size_bytes INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS files_user_idx ON files(user_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS licenses (
+ id TEXT PRIMARY KEY, code_hash TEXT NOT NULL UNIQUE, plan TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'active', user_id TEXT REFERENCES users(id),
+ expires_at TEXT NOT NULL, created_by TEXT NOT NULL REFERENCES users(id),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS licenses_user_idx ON licenses(user_id, expires_at);
 `);
 const adminEmail = process.env.ADMIN_EMAIL.trim().toLowerCase();
 const admin = db.prepare("SELECT id FROM users WHERE email=?").get(adminEmail);
@@ -97,7 +104,35 @@ app.get("/api/me",auth,(req,res)=>res.json({user:req.user,quotaBytes:QUOTA}));
 app.get("/api/admin/overview",auth,adminOnly,(_req,res)=>{
  const users=db.prepare("SELECT COUNT(*) count FROM users").get().count;
  const files=db.prepare("SELECT COUNT(*) count,COALESCE(SUM(size_bytes),0) bytes FROM files").get();
- res.json({users,files:files.count,storedBytes:files.bytes,perUserQuotaBytes:QUOTA});
+ const licenses=db.prepare("SELECT COUNT(*) count FROM licenses").get().count;
+ res.json({users,files:files.count,licenses,storedBytes:files.bytes,perUserQuotaBytes:QUOTA});
+});
+app.post("/api/admin/licenses",auth,adminOnly,(req,res)=>{
+ const durationDays=Number(req.body?.durationDays);
+ if(!Number.isInteger(durationDays) || durationDays<1 || durationDays>3650) return res.status(400).json({error:"durationDays must be between 1 and 3650"});
+ const code="TSVIP-"+randomBytes(24).toString("base64url");
+ const id=randomUUID(), expiresAt=new Date(Date.now()+durationDays*86400000).toISOString();
+ const codeHash=createHash("sha256").update(code).digest("hex");
+ db.prepare("INSERT INTO licenses(id,code_hash,plan,expires_at,created_by) VALUES(?,?,'vip',?,?)").run(id,codeHash,expiresAt,req.user.id);
+ res.status(201).json({id,code,plan:"vip",expiresAt});
+});
+app.get("/api/admin/licenses",auth,adminOnly,(_req,res)=>{
+ const licenses=db.prepare("SELECT l.id,l.plan,l.status,l.expires_at,l.created_at,u.email AS assigned_to FROM licenses l LEFT JOIN users u ON u.id=l.user_id ORDER BY l.created_at DESC LIMIT 200").all();
+ res.json({licenses});
+});
+app.post("/api/vip/activate",auth,rateLimit({windowMs:900000,limit:8}),(req,res)=>{
+ const code=String(req.body?.code||"").trim();
+ if(code.length<20 || code.length>128) return res.status(400).json({error:"Invalid or unavailable VIP code"});
+ const hash=createHash("sha256").update(code).digest("hex");
+ const license=db.prepare("SELECT * FROM licenses WHERE code_hash=?").get(hash);
+ if(!license || license.status!=="active" || license.expires_at<=new Date().toISOString()) return res.status(400).json({error:"Invalid, expired, or unavailable VIP code"});
+ if(license.user_id && license.user_id!==req.user.id) return res.status(409).json({error:"This VIP code is already assigned to another account"});
+ db.prepare("UPDATE licenses SET user_id=? WHERE id=?").run(req.user.id,license.id);
+ res.json({active:true,plan:license.plan,expiresAt:license.expires_at});
+});
+app.get("/api/vip/status",auth,(req,res)=>{
+ const license=db.prepare("SELECT plan,expires_at FROM licenses WHERE user_id=? AND status='active' AND expires_at>? ORDER BY expires_at DESC LIMIT 1").get(req.user.id,new Date().toISOString());
+ res.json(license?{active:true,plan:license.plan,expiresAt:license.expires_at}:{active:false,plan:null,expiresAt:null});
 });
 app.get("/api/cloud/files",auth,(req,res)=>{
  const rows=db.prepare("SELECT id,original_name,mime_type,size_bytes,created_at FROM files WHERE user_id=? ORDER BY created_at DESC").all(req.user.id);
