@@ -620,14 +620,39 @@ private struct CloudView: View {
     @State private var isBusy = false
     @State private var showingImporter = false
 
+    private var normalizedEmail: String {
+        email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private var isValidEmail: Bool {
+        normalizedEmail.range(of: #"^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"#, options: .regularExpression) != nil
+            && normalizedEmail.count <= 254
+    }
+
+    private var isValidServerAddress: Bool {
+        guard let components = URLComponents(string: cloudAddress.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let scheme = components.scheme?.lowercased(),
+              let host = components.host, !host.isEmpty else { return false }
+        return scheme == "https" || (scheme == "http" && (host == "localhost" || host == "127.0.0.1"))
+    }
+
+    private var canSubmitAuth: Bool {
+        isValidEmail && (12...128).contains(password.count) && isValidServerAddress
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 Section("Máy chủ Cloud") {
-                    TextField("https://api.example.com", text: $cloudAddress)
+                    TextField("https://địa-chỉ-máy-chủ", text: $cloudAddress)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                    if !isValidServerAddress {
+                        Text("Nhập địa chỉ API HTTPS đang hoạt động trước khi đăng nhập hoặc tạo tài khoản.")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
                 }
                 if !api.isAuthenticated {
                     Section("Tài khoản Cloud") {
@@ -640,12 +665,28 @@ private struct CloudView: View {
                         Button {
                             Task { await authenticate() }
                         } label: {
-                            HStack {
-                                if isBusy { ProgressView() }
+                            HStack(spacing: 8) {
+                                if isBusy { ProgressView().tint(.white) }
                                 Text(isBusy ? "Đang xử lý..." : (createAccount ? "Tạo tài khoản" : "Đăng nhập"))
+                                    .fontWeight(.bold)
                             }
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 5)
                         }
-                        .disabled(isBusy || email.isEmpty || password.count < 12 || cloudAddress.isEmpty)
+                        .buttonStyle(.borderedProminent)
+                        .tint(canSubmitAuth ? .blue : .gray)
+                        .disabled(isBusy || !canSubmitAuth)
+                        if !email.isEmpty && !isValidEmail {
+                            Text("Email chưa đúng định dạng.")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
+                        if !password.isEmpty && !(12...128).contains(password.count) {
+                            Text("Mật khẩu phải có từ 12 đến 128 ký tự.")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
                     }
                 } else {
                     Section("Dung lượng Cloud") {
@@ -723,24 +764,30 @@ private struct CloudView: View {
 
     @MainActor
     private func authenticate() async {
+        guard canSubmitAuth else {
+            status = "Kiểm tra email, mật khẩu và địa chỉ API trước khi tiếp tục."
+            return
+        }
         isBusy = true
         defer { isBusy = false }
         do {
             let response = createAccount
-                ? try await api.register(base: cloudAddress, email: email, password: password)
-                : try await api.login(base: cloudAddress, email: email, password: password)
+                ? try await api.register(base: cloudAddress.trimmingCharacters(in: .whitespacesAndNewlines), email: normalizedEmail, password: password)
+                : try await api.login(base: cloudAddress.trimmingCharacters(in: .whitespacesAndNewlines), email: normalizedEmail, password: password)
             usedBytes = response.user.usedBytes
             quotaBytes = response.quotaBytes
             password = ""
-            status = "Đã xác thực tài khoản \(response.user.email)."
-            await refreshFiles()
+            status = createAccount
+                ? "Tạo tài khoản thành công: \\(response.user.email)."
+                : "Đăng nhập thành công: \\(response.user.email)."
+            await refreshFiles(updateStatus: false)
         } catch {
             status = error.localizedDescription
         }
     }
 
     @MainActor
-    private func refreshFiles() async {
+    private func refreshFiles(updateStatus: Bool = true) async {
         isBusy = true
         defer { isBusy = false }
         do {
@@ -748,9 +795,9 @@ private struct CloudView: View {
             files = result.files
             usedBytes = result.usedBytes
             quotaBytes = result.quotaBytes
-            status = "Đã đồng bộ danh sách Cloud."
+            if updateStatus { status = "Đã đồng bộ danh sách Cloud." }
         } catch {
-            status = error.localizedDescription
+            if updateStatus { status = error.localizedDescription }
         }
     }
 
