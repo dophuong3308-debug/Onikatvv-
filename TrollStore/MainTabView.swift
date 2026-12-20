@@ -196,86 +196,266 @@ private struct BetaView: View {
 }
 
 private struct AdminView: View {
+    @AppStorage("CloudAddress") private var cloudAddress = ""
+    @StateObject private var api = RemoteAPI()
+    @State private var email = ""
+    @State private var password = ""
+    @State private var status = "Đăng nhập bằng tài khoản quản trị đã cấu hình trên máy chủ."
+    @State private var overview: AdminOverview?
+    @State private var isBusy = false
+
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    Label("VIP Admin", systemImage: "lock.shield.fill")
-                        .font(.title2.bold())
-                    Text("Khu vực quản trị dự án.")
-                        .foregroundStyle(.secondary)
+            Form {
+                Section("Máy chủ API") {
+                    TextField("https://api.example.com", text: $cloudAddress)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                 }
-                Section("Bảo mật") {
-                    Label("Chưa cấu hình xác thực quản trị", systemImage: "exclamationmark.shield")
-                        .foregroundStyle(.orange)
-                    Text("Không có tài khoản hoặc mật khẩu quản trị mặc định được nhúng trong ứng dụng.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                Section("Xác thực quản trị") {
+                    TextField("Email quản trị", text: $email)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.emailAddress)
+                        .autocorrectionDisabled()
+                    SecureField("Mật khẩu", text: $password)
+                    Button {
+                        Task { await signIn() }
+                    } label: {
+                        HStack {
+                            if isBusy { ProgressView() }
+                            Text(isBusy ? "Đang xác thực..." : "Đăng nhập và kiểm tra quyền Admin")
+                        }
+                    }
+                    .disabled(isBusy || email.isEmpty || password.isEmpty || cloudAddress.isEmpty)
+                    if api.isAuthenticated {
+                        Button("Đăng xuất", role: .destructive) {
+                            api.logout()
+                            overview = nil
+                            status = "Đã đăng xuất khỏi API."
+                        }
+                    }
+                }
+                Section("Tình trạng quản trị") {
+                    Text(status).font(.footnote).foregroundStyle(.secondary)
+                    if let overview {
+                        LabeledContent("Tài khoản", value: "\(overview.users)")
+                        LabeledContent("Tệp Cloud", value: "\(overview.files)")
+                        LabeledContent("Dung lượng đang dùng", value: ByteCountFormatter.string(fromByteCount: overview.storedBytes, countStyle: .file))
+                        LabeledContent("Hạn mức mỗi tài khoản", value: ByteCountFormatter.string(fromByteCount: overview.perUserQuotaBytes, countStyle: .file))
+                    }
+                }
+                Section {
+                    Text("Quyền Admin được xác minh ở máy chủ. Không có mật khẩu mặc định trong ứng dụng; tài khoản quản trị được tạo từ ADMIN_EMAIL và ADMIN_PASSWORD_HASH khi triển khai backend.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("VIP Admin")
+        }
+    }
+
+    @MainActor
+    private func signIn() async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let result = try await api.login(base: cloudAddress, email: email, password: password)
+            guard result.user.role == "admin" else {
+                api.logout()
+                overview = nil
+                status = "Tài khoản này không có quyền quản trị."
+                return
+            }
+            overview = try await api.adminOverview(base: cloudAddress)
+            status = "Đã xác thực quyền quản trị phía máy chủ."
+            password = ""
+        } catch {
+            overview = nil
+            status = error.localizedDescription
         }
     }
 }
 
 private struct CloudView: View {
     @AppStorage("CloudAddress") private var cloudAddress = ""
-    @State private var status = "Chưa kiểm tra kết nối"
-    @State private var isChecking = false
+    @StateObject private var api = RemoteAPI()
+    @Environment(\.openURL) private var openURL
+    @State private var email = ""
+    @State private var password = ""
+    @State private var createAccount = false
+    @State private var files: [CloudFile] = []
+    @State private var usedBytes: Int64 = 0
+    @State private var quotaBytes: Int64 = 100 * 1024 * 1024 * 1024
+    @State private var status = "Cấu hình API để đăng nhập hoặc tạo tài khoản."
+    @State private var isBusy = false
+    @State private var showingImporter = false
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Máy chủ Cloud") {
-                    TextField("https://example.com", text: $cloudAddress)
+                    TextField("https://api.example.com", text: $cloudAddress)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Button {
-                        Task { await checkConnection() }
-                    } label: {
-                        HStack {
-                            if isChecking { ProgressView() }
-                            Text(isChecking ? "Đang kiểm tra..." : "Kiểm tra /health")
+                }
+                if !api.isAuthenticated {
+                    Section("Tài khoản Cloud") {
+                        TextField("Email", text: $email)
+                            .keyboardType(.emailAddress)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        SecureField("Mật khẩu (ít nhất 12 ký tự)", text: $password)
+                        Toggle("Tạo tài khoản mới", isOn: $createAccount)
+                        Button {
+                            Task { await authenticate() }
+                        } label: {
+                            HStack {
+                                if isBusy { ProgressView() }
+                                Text(isBusy ? "Đang xử lý..." : (createAccount ? "Tạo tài khoản" : "Đăng nhập"))
+                            }
+                        }
+                        .disabled(isBusy || email.isEmpty || password.count < 12 || cloudAddress.isEmpty)
+                    }
+                } else {
+                    Section("Dung lượng Cloud") {
+                        Text("\(ByteCountFormatter.string(fromByteCount: usedBytes, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: quotaBytes, countStyle: .file))")
+                            .font(.headline).monospacedDigit()
+                        ProgressView(value: min(Double(usedBytes) / Double(max(quotaBytes, 1)), 1))
+                        Button {
+                            showingImporter = true
+                        } label: {
+                            Label("Tải tệp lên Cloud", systemImage: "icloud.and.arrow.up")
+                        }
+                        .disabled(isBusy)
+                        Button("Làm mới danh sách") {
+                            Task { await refreshFiles() }
+                        }
+                        .disabled(isBusy)
+                    }
+                    Section("Tệp đã lưu") {
+                        if files.isEmpty {
+                            Text("Chưa có tệp trên Cloud.").foregroundStyle(.secondary)
+                        } else {
+                            ForEach(files) { file in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(file.originalName).lineLimit(2)
+                                    Text(ByteCountFormatter.string(fromByteCount: file.sizeBytes, countStyle: .file))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    HStack {
+                                        Button("Tải xuống") {
+                                            Task { await download(file) }
+                                        }
+                                        Spacer()
+                                        Button("Xóa", role: .destructive) {
+                                            Task { await delete(file) }
+                                        }
+                                    }
+                                    .font(.subheadline)
+                                }
+                            }
                         }
                     }
-                    .disabled(isChecking || cloudAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Section {
+                        Button("Đăng xuất", role: .destructive) {
+                            api.logout()
+                            files = []
+                            status = "Đã đăng xuất."
+                        }
+                    }
                 }
-                Section("Kết quả") {
-                    Text(status)
-                        .foregroundStyle(.secondary)
+                Section("Trạng thái") {
+                    Text(status).font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
-                    Text("Đây mới là phần cấu hình và kiểm tra máy chủ. Chưa có dịch vụ lưu trữ 100 GB, sao lưu hoặc khôi phục thực tế.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text("Hạn mức mặc định là 100 GiB cho mỗi tài khoản; đây là quota do API kiểm soát, không phải dung lượng đã mua sẵn. Cần triển khai backend HTTPS và bucket S3 tương thích để lưu trữ thật.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("Cloud")
+            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
+                switch result {
+                case .success(let urls):
+                    guard let file = urls.first else { return }
+                    Task { await upload(file) }
+                case .failure(let error):
+                    status = error.localizedDescription
+                }
+            }
+            .task {
+                if api.isAuthenticated { await refreshFiles() }
+            }
         }
     }
 
     @MainActor
-    private func checkConnection() async {
-        guard let base = URL(string: cloudAddress.trimmingCharacters(in: .whitespacesAndNewlines)),
-              let url = URL(string: "/health", relativeTo: base)?.absoluteURL,
-              url.scheme == "https" || url.scheme == "http" else {
-            status = "Địa chỉ máy chủ không hợp lệ."
-            return
-        }
-        isChecking = true
-        defer { isChecking = false }
+    private func authenticate() async {
+        isBusy = true
+        defer { isBusy = false }
         do {
-            var request = URLRequest(url: url)
-            request.timeoutInterval = 12
-            let (_, response) = try await URLSession.shared.data(for: request)
-            if let http = response as? HTTPURLResponse {
-                status = "Máy chủ phản hồi HTTP \(http.statusCode)."
-            } else {
-                status = "Đã nhận phản hồi từ máy chủ."
-            }
+            let response = createAccount
+                ? try await api.register(base: cloudAddress, email: email, password: password)
+                : try await api.login(base: cloudAddress, email: email, password: password)
+            usedBytes = response.user.usedBytes
+            quotaBytes = response.quotaBytes
+            password = ""
+            status = "Đã xác thực tài khoản \(response.user.email)."
+            await refreshFiles()
         } catch {
-            status = "Không kết nối được: \(error.localizedDescription)"
+            status = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func refreshFiles() async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let result = try await api.cloudFiles(base: cloudAddress)
+            files = result.files
+            usedBytes = result.usedBytes
+            quotaBytes = result.quotaBytes
+            status = "Đã đồng bộ danh sách Cloud."
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func upload(_ file: URL) async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            try await api.upload(base: cloudAddress, file: file)
+            status = "Tải tệp lên Cloud thành công."
+            let result = try await api.cloudFiles(base: cloudAddress)
+            files = result.files
+            usedBytes = result.usedBytes
+            quotaBytes = result.quotaBytes
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func download(_ file: CloudFile) async {
+        do {
+            let url = try await api.downloadURL(base: cloudAddress, fileID: file.id)
+            openURL(url)
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func delete(_ file: CloudFile) async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            try await api.deleteFile(base: cloudAddress, fileID: file.id)
+            await refreshFiles()
+        } catch {
+            status = error.localizedDescription
         }
     }
 }
