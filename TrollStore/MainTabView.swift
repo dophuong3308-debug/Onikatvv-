@@ -21,22 +21,28 @@ private enum StoreTab: String, CaseIterable {
 
 struct MainTabView: View {
     @State private var selection: StoreTab = .library
+    @EnvironmentObject private var api: RemoteAPI
 
     var body: some View {
         TabView(selection: $selection) {
             LibraryView()
+                .environmentObject(api)
                 .tabItem { Label(StoreTab.library.rawValue, systemImage: StoreTab.library.symbol) }
                 .tag(StoreTab.library)
             BetaView()
+                .environmentObject(api)
                 .tabItem { Label(StoreTab.beta.rawValue, systemImage: StoreTab.beta.symbol) }
                 .tag(StoreTab.beta)
             AdminView()
+                .environmentObject(api)
                 .tabItem { Label(StoreTab.admin.rawValue, systemImage: StoreTab.admin.symbol) }
                 .tag(StoreTab.admin)
             CloudView()
+                .environmentObject(api)
                 .tabItem { Label(StoreTab.cloud.rawValue, systemImage: StoreTab.cloud.symbol) }
                 .tag(StoreTab.cloud)
             ProjectView()
+                .environmentObject(api)
                 .tabItem { Label(StoreTab.project.rawValue, systemImage: StoreTab.project.symbol) }
                 .tag(StoreTab.project)
         }
