@@ -12,3 +12,24 @@
 
 pkg/
 src/
+
+# Local secrets and runtime data
+.env
+.env.*
+!.env.example
+backend/.env
+backend/data/
+backend/node_modules/
+node_modules/
+
+# Xcode and build outputs
+DerivedData/
+build/
+*.xcarchive
+*.ipa
+*.mobileprovision
+*.p12
+*.keychain
+*.keychain-db
+*.xcuserstate
+xcuserdata/
