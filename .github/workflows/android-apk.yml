@@ -7,10 +7,13 @@ on:
     paths:
       - "android/**"
       - ".github/workflows/android-apk.yml"
-      - "README.md"
 
 permissions:
   contents: write
+
+concurrency:
+  group: troll-store-android-release
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -34,7 +37,7 @@ jobs:
       - name: Build Android APK
         run: |
           set -euo pipefail
-          gradle --no-daemon -p android :app:assembleRelease
+          gradle --no-daemon --stacktrace --warning-mode all -p android :app:assembleRelease
           APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
           test -s "$APK"
           cp "$APK" Troll_Store_Android_UNSIGNED.apk
