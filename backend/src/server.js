@@ -12,6 +12,8 @@ import { mkdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { OAuth2Client } from "google-auth-library";
+import { createRemoteJWKSet, jwtVerify } from "jose";
 
 const required = ["JWT_SECRET","ADMIN_EMAIL","ADMIN_PASSWORD_HASH","S3_ENDPOINT","S3_BUCKET","S3_ACCESS_KEY_ID","S3_SECRET_ACCESS_KEY"];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
@@ -50,6 +52,17 @@ CREATE TABLE IF NOT EXISTS upload_reservations (
  reserved_bytes INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 `);
+// Social identity columns are added without changing existing email/password accounts.
+const userColumns = new Set(db.prepare("PRAGMA table_info(users)").all().map(column => column.name));
+for (const [name, definition] of [
+ ["google_sub", "TEXT"],
+ ["apple_sub", "TEXT"],
+ ["email_verified", "INTEGER NOT NULL DEFAULT 0"]
+]) {
+ if (!userColumns.has(name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);
+}
+db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique ON users(google_sub) WHERE google_sub IS NOT NULL");
+db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_apple_sub_unique ON users(apple_sub) WHERE apple_sub IS NOT NULL");
 const adminEmail = process.env.ADMIN_EMAIL.trim().toLowerCase();
 const admin = db.prepare("SELECT id FROM users WHERE email=?").get(adminEmail);
 if (!admin) db.prepare("INSERT INTO users(id,email,password_hash,role) VALUES(?,?,?,'admin')").run(randomUUID(),adminEmail,process.env.ADMIN_PASSWORD_HASH);
@@ -112,6 +125,91 @@ app.post("/api/auth/login",rateLimit({windowMs:900000,limit:10}),async(req,res)=
  if (!user || !(await bcrypt.compare(password,user.password_hash))) return res.status(401).json({error:"Email or password is incorrect"});
  res.json({token:issueToken(user),user:{id:user.id,email:user.email,role:user.role,used_bytes:user.used_bytes},quotaBytes:QUOTA});
 });
+
+// Google and Apple sign-in verify provider-issued ID tokens on the server.
+// Configure the exact OAuth client IDs used by the iOS app in the server environment.
+const googleClient = new OAuth2Client();
+const appleKeys = createRemoteJWKSet(new URL("https://appleid.apple.com/auth/keys"));
+function oauthConfig(res, key) {
+ const values = String(process.env[key] || "").split(",").map(value => value.trim()).filter(Boolean);
+ if (!values.length) { res.status(503).json({error:`${key} is not configured on the server`}); return null; }
+ return values;
+}
+async function socialAccount({ provider, subject, email, emailVerified }) {
+ if (!subject || !email || !emailVerified) {
+  const error = new Error("The provider must return a verified email address.");
+  error.status = 403;
+  throw error;
+ }
+ const normalizedEmail = email.trim().toLowerCase();
+ if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 254) {
+  const error = new Error("Provider returned an invalid email address.");
+  error.status = 400;
+  throw error;
+ }
+ const column = provider === "google" ? "google_sub" : "apple_sub";
+ const bySubject = db.prepare(`SELECT * FROM users WHERE ${column}=?`).get(subject);
+ if (bySubject) {
+  if (bySubject.email !== normalizedEmail) {
+   const error = new Error("This provider identity is already linked to another email.");
+   error.status = 409;
+   throw error;
+  }
+  return bySubject;
+ }
+ const byEmail = db.prepare("SELECT * FROM users WHERE email=?").get(normalizedEmail);
+ if (byEmail) {
+  if (byEmail.email_verified !== 1 && byEmail.password_hash) {
+   const error = new Error("An account with this email already exists. Sign in with its existing method before linking a provider.");
+   error.status = 409;
+   throw error;
+  }
+  db.prepare(`UPDATE users SET ${column}=?, email_verified=1 WHERE id=?`).run(subject,byEmail.id);
+  return db.prepare("SELECT * FROM users WHERE id=?").get(byEmail.id);
+ }
+ const id=randomUUID();
+ const randomPassword=await bcrypt.hash(randomBytes(48).toString("base64url"),12);
+ db.prepare(`INSERT INTO users(id,email,password_hash,${column},email_verified) VALUES(?,?,?,?,1)`)
+  .run(id,normalizedEmail,randomPassword,subject);
+ return db.prepare("SELECT * FROM users WHERE id=?").get(id);
+}
+function socialResponse(res,user) {
+ return res.json({
+  token:issueToken(user),
+  user:{id:user.id,email:user.email,role:user.role,used_bytes:user.used_bytes},
+  quotaBytes:QUOTA
+ });
+}
+app.post("/api/auth/google",rateLimit({windowMs:900000,limit:20}),async(req,res)=>{
+ try {
+  const clientIds=oauthConfig(res,"GOOGLE_CLIENT_IDS");
+  if(!clientIds) return;
+  const idToken=String(req.body?.idToken||"");
+  if(!idToken || idToken.length>10000) return res.status(400).json({error:"Google ID token is required"});
+  const ticket=await googleClient.verifyIdToken({idToken,audience:clientIds});
+  const payload=ticket.getPayload();
+  if(!payload || payload.email_verified!==true) return res.status(403).json({error:"Google email must be verified"});
+  const user=await socialAccount({provider:"google",subject:payload.sub,email:payload.email,emailVerified:true});
+  socialResponse(res,user);
+ } catch(e) {
+  res.status(e.status||401).json({error:e.status?e.message:"Google sign-in token is invalid or expired"});
+ }
+});
+app.post("/api/auth/apple",rateLimit({windowMs:900000,limit:20}),async(req,res)=>{
+ try {
+  const clientIds=oauthConfig(res,"APPLE_CLIENT_IDS");
+  if(!clientIds) return;
+  const idToken=String(req.body?.idToken||"");
+  if(!idToken || idToken.length>10000) return res.status(400).json({error:"Apple identity token is required"});
+  const {payload}=await jwtVerify(idToken,appleKeys,{issuer:"https://appleid.apple.com",audience:clientIds});
+  const verified=payload.email_verified===true || payload.email_verified==="true";
+  const user=await socialAccount({provider:"apple",subject:payload.sub,email:payload.email,emailVerified:verified});
+  socialResponse(res,user);
+ } catch(e) {
+  res.status(e.status||401).json({error:e.status?e.message:"Apple sign-in token is invalid or expired"});
+ }
+});
+
 app.get("/api/me",auth,(req,res)=>res.json({user:req.user,quotaBytes:QUOTA}));
 app.get("/api/admin/overview",auth,adminOnly,(_req,res)=>{
  const users=db.prepare("SELECT COUNT(*) count FROM users").get().count;
