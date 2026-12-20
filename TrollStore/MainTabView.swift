@@ -433,6 +433,19 @@ private struct BetaView: View {
                         .disabled(isBusy || licenseCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
+                Section("Gói BETA VIP") {
+                    Label("BETA PLUS TIPA", systemImage: "star.fill")
+                        .foregroundStyle(.purple)
+                    Text("Nhập KEY do VIP Admin cấp để mở quyền VIP. Thời hạn và trạng thái được xác nhận trực tiếp từ máy chủ.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if isVIP {
+                        Label("Đã mở khóa quyền VIP", systemImage: "checkmark.seal.fill")
+                            .foregroundStyle(.green)
+                    } else {
+                        Label("Chưa kích hoạt", systemImage: "lock.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Section("Thông tin") {
                     Text(status).font(.footnote).foregroundStyle(.secondary)
                     Text("Mỗi mã VIP chỉ gắn với một tài khoản và có thời hạn do Admin đặt. Mã chỉ được lưu dưới dạng băm trên máy chủ.")
@@ -489,6 +502,7 @@ private struct AdminView: View {
     @State private var isBusy = false
     @State private var licenseDays = 365
     @State private var generatedCode: String?
+    @State private var isAdminVerified = false
 
     var body: some View {
         NavigationStack {
@@ -514,15 +528,23 @@ private struct AdminView: View {
                         }
                     }
                     .disabled(isBusy || email.isEmpty || password.isEmpty || cloudAddress.isEmpty)
-                    if api.isAuthenticated {
-                        Button("Đăng xuất", role: .destructive) {
+                    if isAdminVerified {
+                        Button("Làm mới bảng điều khiển") {
+                            Task { await reloadAdminOverview() }
+                        }
+                        .disabled(isBusy)
+                        Button("Đăng xuất Admin", role: .destructive) {
                             api.logout()
+                            isAdminVerified = false
                             overview = nil
-                            status = "Đã đăng xuất khỏi API."
+                            generatedCode = nil
+                            status = "Đã đăng xuất khỏi khu vực Admin."
                         }
                     }
                 }
                 Section("Tình trạng quản trị") {
+                    Label(isAdminVerified ? "Admin đã xác thực" : "Chưa xác thực Admin", systemImage: isAdminVerified ? "checkmark.shield.fill" : "lock.shield")
+                        .foregroundStyle(isAdminVerified ? .green : .secondary)
                     Text(status).font(.footnote).foregroundStyle(.secondary)
                     if let overview {
                         LabeledContent("Tài khoản", value: "\(overview.users)")
@@ -532,18 +554,25 @@ private struct AdminView: View {
                         LabeledContent("Hạn mức mỗi tài khoản", value: ByteCountFormatter.string(fromByteCount: overview.perUserQuotaBytes, countStyle: .file))
                     }
                 }
-                Section("Cấp mã VIP") {
-                    Stepper("Thời hạn: \(licenseDays) ngày", value: $licenseDays, in: 1...3650)
-                    Button("Tạo mã VIP") {
-                        Task { await issueLicense() }
-                    }
-                    .disabled(isBusy || overview == nil)
-                    if let generatedCode {
-                        Text("Mã mới (chỉ hiển thị trong phiên này):")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Text(generatedCode)
-                            .font(.system(.body, design: .monospaced))
-                            .textSelection(.enabled)
+                if isAdminVerified {
+                    Section("Cấp mã VIP") {
+                        Stepper("Thời hạn: \(licenseDays) ngày", value: $licenseDays, in: 1...3650)
+                        Button {
+                            Task { await issueLicense() }
+                        } label: {
+                            Label("Tạo mã VIP", systemImage: "key.fill")
+                        }
+                        .disabled(isBusy || overview == nil)
+                        if let generatedCode {
+                            Text("Mã mới — hãy lưu lại ngay:")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Text(generatedCode)
+                                .font(.system(.body, design: .monospaced))
+                                .textSelection(.enabled)
+                            ShareLink(item: generatedCode) {
+                                Label("Chia sẻ / lưu mã", systemImage: "square.and.arrow.up")
+                            }
+                        }
                     }
                 }
                 Section {
@@ -597,10 +626,12 @@ private struct AdminView: View {
                 return
             }
             overview = try await api.adminOverview(base: cloudAddress)
+            isAdminVerified = true
             status = "Đã xác thực quyền quản trị phía máy chủ."
             password = ""
         } catch {
             overview = nil
+            isAdminVerified = false
             status = error.localizedDescription
         }
     }
@@ -690,9 +721,15 @@ private struct CloudView: View {
                     }
                 } else {
                     Section("Dung lượng Cloud") {
-                        Text("\(ByteCountFormatter.string(fromByteCount: usedBytes, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: quotaBytes, countStyle: .file))")
-                            .font(.headline).monospacedDigit()
+                        HStack {
+                            Label("Đã dùng", systemImage: "externaldrive.fill")
+                            Spacer()
+                            Text("\(ByteCountFormatter.string(fromByteCount: usedBytes, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: quotaBytes, countStyle: .file))")
+                                .font(.headline).monospacedDigit()
+                        }
                         ProgressView(value: min(Double(usedBytes) / Double(max(quotaBytes, 1)), 1))
+                        Text("\(files.count) tệp đang lưu trên Cloud")
+                            .font(.caption).foregroundStyle(.secondary)
                         Button {
                             showingImporter = true
                         } label: {
