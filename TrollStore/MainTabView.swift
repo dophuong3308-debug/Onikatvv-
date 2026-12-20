@@ -27,60 +27,216 @@ struct MainTabView: View {
     @State private var selection: StoreTab = .library
     @State private var isRefreshing = false
     @StateObject private var api = RemoteAPI()
+    @AppStorage("hasSeenNeonWelcome") private var hasSeenNeonWelcome = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Troll Store")
-                        .font(.headline.bold())
-                    Text("VIP PRO · IPA · TIPA · TAR · ZIP")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button {
-                    isRefreshing = true
-                    NotificationCenter.default.post(name: .trollStoreRefreshRequested, object: nil)
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(500))
-                        isRefreshing = false
+        ZStack {
+            NeonBackdrop()
+            VStack(spacing: 0) {
+                VStack(spacing: 12) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "cloud.fill")
+                            .font(.system(size: 30, weight: .bold))
+                            .foregroundStyle(.cyan)
+                            .shadow(color: .cyan.opacity(0.9), radius: 12)
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 5) {
+                                Text("TrollStore").foregroundStyle(.white)
+                                Text("VIP").foregroundStyle(Color(red: 1, green: 0.78, blue: 0.22))
+                                Image(systemName: "crown.fill").foregroundStyle(.yellow)
+                            }
+                            .font(.system(size: 23, weight: .black, design: .rounded))
+                            Text("3 Ứng Dụng • 1 Hệ Thống Cloud • IPA · TIPA · ZIP · TAR")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.75))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
+                        Spacer(minLength: 2)
+                        Button {
+                            isRefreshing = true
+                            NotificationCenter.default.post(name: .trollStoreRefreshRequested, object: nil)
+                            Task { @MainActor in
+                                try? await Task.sleep(for: .milliseconds(500))
+                                isRefreshing = false
+                            }
+                        } label: {
+                            Image(systemName: isRefreshing ? "hourglass" : "arrow.clockwise")
+                                .font(.headline.bold())
+                                .foregroundStyle(.white)
+                                .padding(10)
+                                .background(.white.opacity(0.10), in: Circle())
+                                .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
+                        }
+                        .disabled(isRefreshing)
+                        .accessibilityLabel("Làm mới")
                     }
-                } label: {
-                    Label("Làm mới", systemImage: "arrow.clockwise")
+                    HStack(spacing: 8) {
+                        NeonEditionCard(title: "TrollStore", subtitle: "OFFICIAL", symbol: "app.fill", tint: .cyan)
+                        NeonEditionCard(title: "TrollStore BETA", subtitle: "PLUS TIPA", symbol: "star.fill", tint: .purple)
+                        NeonEditionCard(title: "BETA VIP", subtitle: "ADMIN", symbol: "crown.fill", tint: .yellow)
+                    }
                 }
-                .labelStyle(.titleAndIcon)
-                .buttonStyle(.bordered)
-                .disabled(isRefreshing)
-                .accessibilityHint("Tải lại dữ liệu và trạng thái của các khu vực ứng dụng")
-            }
-            .padding(.horizontal)
-            .padding(.vertical, 10)
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+                .padding(.bottom, 10)
 
-            TabView(selection: $selection) {
-                LibraryView()
-                    .environmentObject(api)
-                    .tabItem { Label(StoreTab.library.rawValue, systemImage: StoreTab.library.symbol) }
-                    .tag(StoreTab.library)
-                BetaView()
-                    .environmentObject(api)
-                    .tabItem { Label(StoreTab.beta.rawValue, systemImage: StoreTab.beta.symbol) }
-                    .tag(StoreTab.beta)
-                AdminView()
-                    .environmentObject(api)
-                    .tabItem { Label(StoreTab.admin.rawValue, systemImage: StoreTab.admin.symbol) }
-                    .tag(StoreTab.admin)
-                CloudView()
-                    .environmentObject(api)
-                    .tabItem { Label(StoreTab.cloud.rawValue, systemImage: StoreTab.cloud.symbol) }
-                    .tag(StoreTab.cloud)
-                ProjectView()
-                    .environmentObject(api)
-                    .tabItem { Label(StoreTab.project.rawValue, systemImage: StoreTab.project.symbol) }
-                    .tag(StoreTab.project)
+                TabView(selection: $selection) {
+                    LibraryView()
+                        .environmentObject(api)
+                        .tabItem { Label(StoreTab.library.rawValue, systemImage: StoreTab.library.symbol) }
+                        .tag(StoreTab.library)
+                    BetaView()
+                        .environmentObject(api)
+                        .tabItem { Label(StoreTab.beta.rawValue, systemImage: StoreTab.beta.symbol) }
+                        .tag(StoreTab.beta)
+                    AdminView()
+                        .environmentObject(api)
+                        .tabItem { Label(StoreTab.admin.rawValue, systemImage: StoreTab.admin.symbol) }
+                        .tag(StoreTab.admin)
+                    CloudView()
+                        .environmentObject(api)
+                        .tabItem { Label(StoreTab.cloud.rawValue, systemImage: StoreTab.cloud.symbol) }
+                        .tag(StoreTab.cloud)
+                    ProjectView()
+                        .environmentObject(api)
+                        .tabItem { Label(StoreTab.project.rawValue, systemImage: StoreTab.project.symbol) }
+                        .tag(StoreTab.project)
+                }
+                .tint(.cyan)
+                .toolbarBackground(.visible, for: .tabBar)
+                .toolbarBackground(Color.black.opacity(0.94), for: .tabBar)
             }
-            .tint(.indigo)
         }
+        .preferredColorScheme(.dark)
+        .overlay {
+            if !hasSeenNeonWelcome {
+                NeonWelcomeView {
+                    hasSeenNeonWelcome = true
+                }
+                .transition(.opacity)
+                .zIndex(2)
+            }
+        }
+    }
+}
+
+private struct NeonBackdrop: View {
+    var body: some View {
+        ZStack {
+            Color(red: 0.015, green: 0.025, blue: 0.075)
+            RadialGradient(colors: [.blue.opacity(0.30), .clear], center: .topLeading, startRadius: 8, endRadius: 430)
+            RadialGradient(colors: [.purple.opacity(0.20), .clear], center: .bottomTrailing, startRadius: 5, endRadius: 390)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+private struct NeonEditionCard: View {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    let tint: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(tint)
+                .shadow(color: tint.opacity(0.9), radius: 7)
+            Text(title)
+                .font(.system(size: 10, weight: .heavy))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(subtitle)
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(tint)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+        .padding(.horizontal, 9)
+        .background(
+            LinearGradient(colors: [tint.opacity(0.22), Color.black.opacity(0.75)], startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 13)
+        )
+        .overlay(RoundedRectangle(cornerRadius: 13).stroke(tint.opacity(0.85), lineWidth: 1))
+        .shadow(color: tint.opacity(0.18), radius: 8)
+    }
+}
+
+private struct NeonWelcomeView: View {
+    let onContinue: () -> Void
+
+    var body: some View {
+        ZStack {
+            NeonBackdrop()
+            VStack(spacing: 20) {
+                Image(systemName: "cloud.fill")
+                    .font(.system(size: 64, weight: .bold))
+                    .foregroundStyle(.cyan)
+                    .shadow(color: .cyan, radius: 22)
+                VStack(spacing: 5) {
+                    HStack(spacing: 7) {
+                        Text("TrollStore").foregroundStyle(.white)
+                        Text("VIP").foregroundStyle(.yellow)
+                        Image(systemName: "crown.fill").foregroundStyle(.yellow)
+                    }
+                    .font(.system(size: 34, weight: .black, design: .rounded))
+                    Text("3 Ứng Dụng • 1 Hệ Thống Cloud")
+                        .font(.headline)
+                        .foregroundStyle(.white.opacity(0.85))
+                    Text("Trải nghiệm giao diện neon thế hệ mới")
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.65))
+                }
+                VStack(spacing: 10) {
+                    NeonWelcomeRow(title: "TrollStore (Official)", subtitle: "Miễn phí vĩnh viễn", symbol: "app.fill", tint: .cyan)
+                    NeonWelcomeRow(title: "TrollStore BETA (PLUS TIPA)", subtitle: "Get KEY hoặc Mua KEY", symbol: "star.fill", tint: .purple)
+                    NeonWelcomeRow(title: "TrollStore BETA VIP (ADMIN)", subtitle: "Admin Access", symbol: "crown.fill", tint: .yellow)
+                }
+                Button(action: onContinue) {
+                    HStack {
+                        Text("Trải nghiệm ngay")
+                        Image(systemName: "arrow.right")
+                    }
+                    .font(.headline.bold())
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 15)
+                    .background(LinearGradient(colors: [.cyan, .blue], startPoint: .leading, endPoint: .trailing), in: Capsule())
+                    .shadow(color: .cyan.opacity(0.55), radius: 14)
+                }
+                .padding(.top, 4)
+            }
+            .padding(24)
+            .frame(maxWidth: 440)
+        }
+    }
+}
+
+private struct NeonWelcomeRow: View {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.title2.bold())
+                .foregroundStyle(tint)
+                .frame(width: 42, height: 42)
+                .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.subheadline.bold()).foregroundStyle(.white)
+                Text(subtitle).font(.caption).foregroundStyle(.white.opacity(0.65))
+            }
+            Spacer()
+        }
+        .padding(12)
+        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 15))
+        .overlay(RoundedRectangle(cornerRadius: 15).stroke(tint.opacity(0.65), lineWidth: 1))
     }
 }
 
