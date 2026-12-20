@@ -16,7 +16,7 @@ The backend is in `backend/`. It uses Node.js 22, SQLite for account/file metada
 
 1. Provision an S3-compatible bucket (for example Cloudflare R2 or MinIO) and a bucket-scoped access key.
 2. Copy `backend/.env.example` to `backend/.env`. Set a random 32+ character `JWT_SECRET`, admin email, bcrypt hash, S3 endpoint/bucket/region/credentials, and the public HTTPS API URL.
-3. Generate an admin password hash locally with `cd backend && npm install && npm run admin-hash -- 'a-long-unique-password'`. Keep the password and hash private.
+3. Generate an admin password hash locally with `cd backend && npm install && read -s -p 'Admin password: ' ADMIN_PASSWORD; echo; export ADMIN_PASSWORD; npm run admin-hash; unset ADMIN_PASSWORD`. Keep the password and hash private.
 4. Deploy with `docker compose up -d --build` from `backend/`, behind an HTTPS reverse proxy.
 5. Set the app's Cloud API address to the deployed HTTPS URL. Create a normal account in the app; sign in to VIP Admin with the provisioned admin account.
 
