@@ -117,7 +117,7 @@ app.post("/api/cloud/upload",auth,upload.single("file"),async(req,res)=>{
   await s3.send(new PutObjectCommand({Bucket:process.env.S3_BUCKET,Key:key,Body:createReadStream(file.path),ContentLength:file.size,ContentType:file.mimetype || "application/octet-stream",Metadata:{owner:req.user.id,fileid:id}}));
   stored=true;
   db.prepare("INSERT INTO files(id,user_id,object_key,original_name,mime_type,size_bytes) VALUES(?,?,?,?,?,?)")
-   .run(id,req.user.id,key,path.basename(file.originalname).slice(0,240),file.mimetype||"application/octet-stream",file.size);
+   .run(id,req.user.id,key,safeName,file.mimetype||"application/octet-stream",file.size);
   res.status(201).json({id,name:path.basename(file.originalname),sizeBytes:file.size,usedBytes:req.user.used_bytes+file.size,quotaBytes:QUOTA});
  } catch(e) {
   if(stored) await s3.send(new DeleteObjectCommand({Bucket:process.env.S3_BUCKET,Key:key})).catch(()=>{});
