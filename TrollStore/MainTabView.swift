@@ -544,7 +544,7 @@ private struct AdminView: View {
                 }
                 Section("Tình trạng quản trị") {
                     Label(isAdminVerified ? "Admin đã xác thực" : "Chưa xác thực Admin", systemImage: isAdminVerified ? "checkmark.shield.fill" : "lock.shield")
-                        .foregroundStyle(isAdminVerified ? .green : .secondary)
+                        .foregroundStyle(isAdminVerified ? Color.green : Color.secondary)
                     Text(status).font(.footnote).foregroundStyle(.secondary)
                     if let overview {
                         LabeledContent("Tài khoản", value: "\(overview.users)")
