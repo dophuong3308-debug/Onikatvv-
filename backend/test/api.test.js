@@ -73,8 +73,8 @@ test("auth, admin authorization, quota metadata and health endpoints", async (t)
   });
   assert.equal(overview.status, 200);
   const metrics = await overview.json();
-  assert.equal(metrics.users, 3);
-  assert.equal(metrics.licenses, 1);
+  assert.equal(metrics.users, 2);
+  assert.equal(metrics.licenses, 0);
 
   const issueLicense = await fetch(base + "/api/admin/licenses", {
     method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${admin.token}` },
@@ -105,6 +105,13 @@ test("auth, admin authorization, quota metadata and health endpoints", async (t)
     body: JSON.stringify({ code: license.code })
   });
   assert.equal(reuse.status, 409);
+
+  const finalOverview = await fetch(base + "/api/admin/overview", {
+    headers: { authorization: `Bearer ${admin.token}` }
+  });
+  const finalMetrics = await finalOverview.json();
+  assert.equal(finalMetrics.users, 3);
+  assert.equal(finalMetrics.licenses, 1);
 
   const files = await fetch(base + "/api/cloud/files", {
     headers: { authorization: `Bearer ${user.token}` }
