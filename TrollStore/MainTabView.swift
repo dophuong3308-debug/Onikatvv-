@@ -170,27 +170,96 @@ private struct LibraryView: View {
 }
 
 private struct BetaView: View {
+    @AppStorage("CloudAddress") private var cloudAddress = ""
+    @StateObject private var api = RemoteAPI()
+    @State private var licenseCode = ""
+    @State private var status = "Đăng nhập tài khoản trong tab Cloud để kiểm tra hoặc kích hoạt VIP."
+    @State private var isVIP = false
+    @State private var expiresAt: String?
+    @State private var isBusy = false
+    @State private var licenseDays = 365
+    @State private var generatedCode: String?
+
     var body: some View {
         NavigationStack {
-            List {
+            Form {
                 Section {
-                    Label("Troll Store BETA", systemImage: "crown.fill")
+                    Label("Troll Store VIP / BETA", systemImage: "crown.fill")
                         .font(.title2.bold())
-                    Text("Khu vực dành cho các tính năng thử nghiệm.")
+                    Text("Kích hoạt quyền VIP bằng mã do quản trị viên cấp.")
                         .foregroundStyle(.secondary)
                 }
-                Section("Trạng thái") {
-                    Label("Giao diện BETA", systemImage: "checkmark.circle")
-                    Label("Tính năng thử nghiệm trực tuyến", systemImage: "clock")
-                        .foregroundStyle(.secondary)
+                Section("Trạng thái VIP") {
+                    if api.isAuthenticated {
+                        Label(isVIP ? "VIP đang hoạt động" : "Chưa có quyền VIP", systemImage: isVIP ? "checkmark.seal.fill" : "seal")
+                            .foregroundStyle(isVIP ? .green : .secondary)
+                        if let expiresAt {
+                            LabeledContent("Hết hạn", value: expiresAt)
+                        }
+                        Button("Kiểm tra quyền VIP") {
+                            Task { await refreshVIP() }
+                        }
+                        .disabled(isBusy)
+                    } else {
+                        Text("Hãy đăng nhập hoặc tạo tài khoản tại tab Cloud trước.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
-                Section {
-                    Text("Chưa có hệ thống tài khoản, cấp phép hoặc máy chủ BETA. Không hiển thị trạng thái đăng ký giả.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                if api.isAuthenticated {
+                    Section("Kích hoạt mã") {
+                        TextField("TSVIP-…", text: $licenseCode)
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                        Button {
+                            Task { await activate() }
+                        } label: {
+                            HStack {
+                                if isBusy { ProgressView() }
+                                Text(isBusy ? "Đang kích hoạt..." : "Kích hoạt VIP")
+                            }
+                        }
+                        .disabled(isBusy || licenseCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+                Section("Thông tin") {
+                    Text(status).font(.footnote).foregroundStyle(.secondary)
+                    Text("Mỗi mã VIP chỉ gắn với một tài khoản và có thời hạn do Admin đặt. Mã chỉ được lưu dưới dạng băm trên máy chủ.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("BETA")
+            .navigationTitle("BETA / VIP")
+            .task {
+                if api.isAuthenticated { await refreshVIP() }
+            }
+        }
+    }
+
+    @MainActor
+    private func refreshVIP() async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let result = try await api.vipStatus(base: cloudAddress)
+            isVIP = result.active
+            expiresAt = result.expiresAt
+            status = result.active ? "Quyền VIP đã được máy chủ xác nhận." : "Tài khoản chưa có mã VIP đang hoạt động."
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func activate() async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let result = try await api.activateVIP(base: cloudAddress, code: licenseCode)
+            isVIP = result.active
+            expiresAt = result.expiresAt
+            licenseCode = ""
+            status = "Kích hoạt VIP thành công."
+        } catch {
+            status = error.localizedDescription
         }
     }
 }
@@ -242,7 +311,22 @@ private struct AdminView: View {
                         LabeledContent("Tài khoản", value: "\(overview.users)")
                         LabeledContent("Tệp Cloud", value: "\(overview.files)")
                         LabeledContent("Dung lượng đang dùng", value: ByteCountFormatter.string(fromByteCount: overview.storedBytes, countStyle: .file))
+                        LabeledContent("Mã VIP đã tạo", value: "\(overview.licenses)")
                         LabeledContent("Hạn mức mỗi tài khoản", value: ByteCountFormatter.string(fromByteCount: overview.perUserQuotaBytes, countStyle: .file))
+                    }
+                }
+                Section("Cấp mã VIP") {
+                    Stepper("Thời hạn: \(licenseDays) ngày", value: $licenseDays, in: 1...3650)
+                    Button("Tạo mã VIP") {
+                        Task { await issueLicense() }
+                    }
+                    .disabled(isBusy || overview == nil)
+                    if let generatedCode {
+                        Text("Mã mới (chỉ hiển thị trong phiên này):")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text(generatedCode)
+                            .font(.system(.body, design: .monospaced))
+                            .textSelection(.enabled)
                     }
                 }
                 Section {
@@ -251,6 +335,20 @@ private struct AdminView: View {
                 }
             }
             .navigationTitle("VIP Admin")
+        }
+    }
+
+    @MainActor
+    private func issueLicense() async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let license = try await api.createLicense(base: cloudAddress, durationDays: licenseDays)
+            generatedCode = license.code
+            overview = try await api.adminOverview(base: cloudAddress)
+            status = "Đã tạo mã VIP có thời hạn \(licenseDays) ngày. Hãy lưu mã ngay; máy chủ không thể hiển thị lại mã thô."
+        } catch {
+            status = error.localizedDescription
         }
     }
 
