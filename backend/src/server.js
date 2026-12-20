@@ -45,12 +45,24 @@ CREATE TABLE IF NOT EXISTS licenses (
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS licenses_user_idx ON licenses(user_id, expires_at);
+CREATE TABLE IF NOT EXISTS upload_reservations (
+ id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ reserved_bytes INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 `);
 const adminEmail = process.env.ADMIN_EMAIL.trim().toLowerCase();
 const admin = db.prepare("SELECT id FROM users WHERE email=?").get(adminEmail);
 if (!admin) db.prepare("INSERT INTO users(id,email,password_hash,role) VALUES(?,?,?,'admin')").run(randomUUID(),adminEmail,process.env.ADMIN_PASSWORD_HASH);
 else db.prepare("UPDATE users SET role='admin', password_hash=? WHERE email=?").run(process.env.ADMIN_PASSWORD_HASH,adminEmail);
 
+// A process restart means any unfinished upload reservations are abandoned.
+const staleReservations=db.prepare("SELECT user_id,COALESCE(SUM(reserved_bytes),0) bytes FROM upload_reservations GROUP BY user_id").all();
+db.transaction(()=>{
+ for(const reservation of staleReservations) {
+  db.prepare("UPDATE users SET used_bytes=MAX(0,used_bytes-?) WHERE id=?").run(reservation.bytes,reservation.user_id);
+ }
+ db.prepare("DELETE FROM upload_reservations").run();
+})();
 const s3 = new S3Client({
  endpoint: process.env.S3_ENDPOINT, region: process.env.S3_REGION || "auto",
  forcePathStyle: true,
@@ -142,10 +154,12 @@ app.post("/api/cloud/upload",auth,upload.single("file"),async(req,res)=>{
  if (!req.file) return res.status(400).json({error:"A file is required"});
  const file=req.file, id=randomUUID(), key=`users/${req.user.id}/${id}`;
  const safeName=path.basename(file.originalname).replace(/[\\/\r\n"]/g,"_").slice(0,240) || "upload.bin";
+ const reservationId=randomUUID();
  const reserve=db.transaction(()=>{
   const current=db.prepare("SELECT used_bytes FROM users WHERE id=?").get(req.user.id);
   if (!current || current.used_bytes + file.size > QUOTA) throw new Error("QUOTA_EXCEEDED");
   db.prepare("UPDATE users SET used_bytes=used_bytes+? WHERE id=?").run(file.size,req.user.id);
+  db.prepare("INSERT INTO upload_reservations(id,user_id,reserved_bytes) VALUES(?,?,?)").run(reservationId,req.user.id,file.size);
  });
  let reserved=false, stored=false;
  try {
@@ -153,12 +167,19 @@ app.post("/api/cloud/upload",auth,upload.single("file"),async(req,res)=>{
   const { createReadStream } = await import("node:fs");
   await s3.send(new PutObjectCommand({Bucket:process.env.S3_BUCKET,Key:key,Body:createReadStream(file.path),ContentLength:file.size,ContentType:file.mimetype || "application/octet-stream",Metadata:{owner:req.user.id,fileid:id}}));
   stored=true;
-  db.prepare("INSERT INTO files(id,user_id,object_key,original_name,mime_type,size_bytes) VALUES(?,?,?,?,?,?)")
-   .run(id,req.user.id,key,safeName,file.mimetype||"application/octet-stream",file.size);
+  db.transaction(()=>{
+   db.prepare("INSERT INTO files(id,user_id,object_key,original_name,mime_type,size_bytes) VALUES(?,?,?,?,?,?)")
+    .run(id,req.user.id,key,safeName,file.mimetype||"application/octet-stream",file.size);
+   db.prepare("DELETE FROM upload_reservations WHERE id=?").run(reservationId);
+  })();
+  reserved=false;
   res.status(201).json({id,name:safeName,sizeBytes:file.size,usedBytes:req.user.used_bytes+file.size,quotaBytes:QUOTA});
  } catch(e) {
   if(stored) await s3.send(new DeleteObjectCommand({Bucket:process.env.S3_BUCKET,Key:key})).catch(()=>{});
-  if(reserved) db.prepare("UPDATE users SET used_bytes=MAX(0,used_bytes-?) WHERE id=?").run(file.size,req.user.id);
+  if(reserved) db.transaction(()=>{
+   db.prepare("DELETE FROM upload_reservations WHERE id=?").run(reservationId);
+   db.prepare("UPDATE users SET used_bytes=MAX(0,used_bytes-?) WHERE id=?").run(file.size,req.user.id);
+  })();
   if(e.message==="QUOTA_EXCEEDED") return res.status(413).json({error:"Storage quota exceeded",quotaBytes:QUOTA});
   console.error("Cloud upload failed",e.message);
   res.status(502).json({error:"Cloud upload failed"});
