@@ -86,6 +86,10 @@ Set the app's API base URL to the deployed `PUBLIC_BASE_URL` (including `https:/
 - `GET /health`
 - `POST /api/auth/register` JSON `{email,password}` (password 12–128 chars)
 - `POST /api/auth/login` JSON `{email,password}`
+- `POST /api/auth/google` JSON `{idToken}` (verified Google ID token; set `GOOGLE_CLIENT_IDS`)
+- `POST /api/auth/apple` JSON `{idToken}` (verified Apple identity token; set `APPLE_CLIENT_IDS`)
+
+Google and Apple endpoints verify signed provider tokens server-side. Only verified provider emails are accepted. An existing password account is not silently linked to a social identity; the user must first authenticate using its existing method. The iOS client must obtain ID tokens using the official Google Sign-In and AuthenticationServices SDKs and send them to these endpoints.
 - `GET /api/me` Bearer token
 - `GET /api/admin/overview` admin Bearer token
 - `POST /api/admin/licenses` admin Bearer token, JSON `{durationDays}` (1–3650); returns the raw code once
