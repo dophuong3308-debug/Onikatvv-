@@ -21,6 +21,7 @@ const QUOTA = Number(process.env.USER_STORAGE_QUOTA_BYTES || 107374182400);
 const MAX_UPLOAD = Number(process.env.MAX_UPLOAD_BYTES || 2147483648);
 const DATA_DIR = path.dirname(process.env.DATABASE_PATH || "/app/data/troll-store.sqlite");
 await mkdir(DATA_DIR, { recursive: true });
+await mkdir(path.join(DATA_DIR, "tmp"), { recursive: true });
 const db = new Database(process.env.DATABASE_PATH || "/app/data/troll-store.sqlite");
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
