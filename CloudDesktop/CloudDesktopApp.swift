@@ -163,7 +163,7 @@ struct CloudDesktopRootView: View {
                             } label: {
                                 HStack {
                                     Image(systemName: item.type == "dir" ? "folder.fill" : "doc.text")
-                                        .foregroundStyle(item.type == "dir" ? .cyan : .secondary)
+                                        .foregroundColor(item.type == "dir" ? Color.cyan : Color.secondary)
                                     Text(item.name).foregroundStyle(.primary)
                                     Spacer()
                                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
