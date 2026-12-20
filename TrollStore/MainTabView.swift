@@ -40,12 +40,17 @@ struct MainTabView: View {
                             .foregroundStyle(.cyan)
                             .shadow(color: .cyan.opacity(0.9), radius: 12)
                         VStack(alignment: .leading, spacing: 1) {
-                            HStack(spacing: 5) {
-                                Text("TrollStore").foregroundStyle(.white)
-                                Text("VIP").foregroundStyle(Color(red: 1, green: 0.78, blue: 0.22))
-                                Image(systemName: "crown.fill").foregroundStyle(.yellow)
+                            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                Text("TrollStore").foregroundStyle(.white).fixedSize(horizontal: true, vertical: false)
+                                Text("VIP").foregroundStyle(Color(red: 1, green: 0.78, blue: 0.22)).fixedSize(horizontal: true, vertical: false)
+                                Image(systemName: "crown.fill")
+                                    .font(.system(size: 17, weight: .bold))
+                                    .foregroundStyle(.yellow)
+                                    .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 2 }
                             }
                             .font(.system(size: 23, weight: .black, design: .rounded))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.72)
                             Text("3 Ứng Dụng • 1 Hệ Thống Cloud • IPA · TIPA · ZIP · TAR")
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.75))
@@ -177,12 +182,17 @@ private struct NeonWelcomeView: View {
                     .foregroundStyle(.cyan)
                     .shadow(color: .cyan, radius: 22)
                 VStack(spacing: 5) {
-                    HStack(spacing: 7) {
-                        Text("TrollStore").foregroundStyle(.white)
-                        Text("VIP").foregroundStyle(.yellow)
-                        Image(systemName: "crown.fill").foregroundStyle(.yellow)
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        Text("TrollStore").foregroundStyle(.white).fixedSize(horizontal: true, vertical: false)
+                        Text("VIP").foregroundStyle(.yellow).fixedSize(horizontal: true, vertical: false)
+                        Image(systemName: "crown.fill")
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundStyle(.yellow)
+                            .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 3 }
                     }
                     .font(.system(size: 34, weight: .black, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
                     Text("3 Ứng Dụng • 1 Hệ Thống Cloud")
                         .font(.headline)
                         .foregroundStyle(.white.opacity(0.85))
@@ -260,7 +270,12 @@ private struct LibraryView: View {
             List {
                 Section {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Troll Store").font(.largeTitle.bold())
+                        HStack(alignment: .firstTextBaseline, spacing: 7) {
+                            Text("TrollStore").font(.largeTitle.bold()).fixedSize(horizontal: true, vertical: false)
+                            Text("VIP").font(.title2.bold()).foregroundStyle(.tint).fixedSize(horizontal: true, vertical: false)
+                        }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                         Text("VIP PRO IPA · TIPA · TAR · ZIP")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
