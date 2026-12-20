@@ -1,0 +1,233 @@
+import Foundation
+import Combine
+import Security
+
+struct APIUser: Decodable {
+    let id: String
+    let email: String
+    let role: String
+    let usedBytes: Int64
+}
+
+struct AuthResponse: Decodable {
+    let token: String
+    let user: APIUser
+    let quotaBytes: Int64
+}
+
+struct CloudFile: Decodable, Identifiable {
+    let id: String
+    let originalName: String
+    let mimeType: String
+    let sizeBytes: Int64
+    let createdAt: String
+}
+
+struct CloudFilesResponse: Decodable {
+    let files: [CloudFile]
+    let usedBytes: Int64
+    let quotaBytes: Int64
+}
+
+struct AdminOverview: Decodable {
+    let users: Int
+    let files: Int
+    let storedBytes: Int64
+    let perUserQuotaBytes: Int64
+}
+
+private struct APIErrorResponse: Decodable {
+    let error: String
+}
+
+private enum TokenVault {
+    private static let service = "com.dophuong3308.trollstore.vip"
+    private static let account = "api-bearer-token"
+
+    static func save(_ token: String) throws {
+        let data = Data(token.utf8)
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        SecItemDelete(query as CFDictionary)
+        var insert = query
+        insert[kSecValueData as String] = data
+        insert[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        let status = SecItemAdd(insert as CFDictionary, nil)
+        guard status == errSecSuccess else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+    }
+
+    static func read() -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func clear() {
+        SecItemDelete([
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ] as CFDictionary)
+    }
+}
+
+@MainActor
+final class RemoteAPI: ObservableObject {
+    @Published private(set) var isAuthenticated = TokenVault.read() != nil
+    private let session = URLSession.shared
+
+    func login(base: String, email: String, password: String) async throws -> AuthResponse {
+        let response: AuthResponse = try await send(
+            base: base, path: "/api/auth/login", method: "POST",
+            body: try JSONSerialization.data(withJSONObject: ["email": email, "password": password]),
+            authenticated: false
+        )
+        try TokenVault.save(response.token)
+        isAuthenticated = true
+        return response
+    }
+
+    func register(base: String, email: String, password: String) async throws -> AuthResponse {
+        let response: AuthResponse = try await send(
+            base: base, path: "/api/auth/register", method: "POST",
+            body: try JSONSerialization.data(withJSONObject: ["email": email, "password": password]),
+            authenticated: false
+        )
+        try TokenVault.save(response.token)
+        isAuthenticated = true
+        return response
+    }
+
+    func logout() {
+        TokenVault.clear()
+        isAuthenticated = false
+    }
+
+    func adminOverview(base: String) async throws -> AdminOverview {
+        try await send(base: base, path: "/api/admin/overview", method: "GET", body: nil)
+    }
+
+    func cloudFiles(base: String) async throws -> CloudFilesResponse {
+        try await send(base: base, path: "/api/cloud/files", method: "GET", body: nil)
+    }
+
+    func upload(base: String, file: URL) async throws {
+        let hasAccess = file.startAccessingSecurityScopedResource()
+        defer { if hasAccess { file.stopAccessingSecurityScopedResource() } }
+        let boundary = "TrollStoreBoundary-\(UUID().uuidString)"
+        let temporary = FileManager.default.temporaryDirectory
+            .appendingPathComponent("upload-\(UUID().uuidString).multipart")
+        let name = file.lastPathComponent.replacingOccurrences(of: "\"", with: "_")
+        let mime = UTTypeHelper.mimeType(for: file.pathExtension)
+        FileManager.default.createFile(atPath: temporary.path, contents: nil)
+        do {
+            let output = try FileHandle(forWritingTo: temporary)
+            let input = try FileHandle(forReadingFrom: file)
+            defer {
+                try? output.close()
+                try? input.close()
+                try? FileManager.default.removeItem(at: temporary)
+            }
+            try output.write(contentsOf: Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(name)\"\r\nContent-Type: \(mime)\r\n\r\n".utf8))
+            while let chunk = try input.read(upToCount: 1_048_576), !chunk.isEmpty {
+                try output.write(contentsOf: chunk)
+            }
+            try output.write(contentsOf: Data("\r\n--\(boundary)--\r\n".utf8))
+            try output.close()
+
+            var request = try makeRequest(base: base, path: "/api/cloud/upload", method: "POST", authenticated: true)
+            request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+            let (_, response) = try await session.upload(for: request, fromFile: temporary)
+            try validate(response)
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
+    }
+
+    func downloadURL(base: String, fileID: String) async throws -> URL {
+        struct DownloadResponse: Decodable { let url: URL }
+        let response: DownloadResponse = try await send(
+            base: base, path: "/api/cloud/files/\(fileID)/download", method: "GET", body: nil
+        )
+        return response.url
+    }
+
+    func deleteFile(base: String, fileID: String) async throws {
+        struct Success: Decodable { let ok: Bool }
+        let _: Success = try await send(
+            base: base, path: "/api/cloud/files/\(fileID)", method: "DELETE", body: nil
+        )
+    }
+
+    private func send<T: Decodable>(
+        base: String, path: String, method: String, body: Data?, authenticated: Bool = true
+    ) async throws -> T {
+        var request = try makeRequest(base: base, path: path, method: method, authenticated: authenticated)
+        if let body {
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let (data, response) = try await session.data(for: request)
+        try validate(response, data: data)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(T.self, from: data)
+    }
+
+    private func makeRequest(base: String, path: String, method: String, authenticated: Bool) throws -> URLRequest {
+        guard let root = URL(string: base.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let scheme = root.scheme?.lowercased(),
+              scheme == "https" || (scheme == "http" && (root.host == "localhost" || root.host == "127.0.0.1")),
+              let url = URL(string: path, relativeTo: root)?.absoluteURL else {
+            throw NSError(domain: "TrollStoreAPI", code: 1, userInfo: [NSLocalizedDescriptionKey: "Máy chủ phải dùng HTTPS (HTTP chỉ cho localhost)."])
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.timeoutInterval = 60
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if authenticated {
+            guard let token = TokenVault.read() else {
+                throw NSError(domain: "TrollStoreAPI", code: 2, userInfo: [NSLocalizedDescriptionKey: "Bạn cần đăng nhập trước."])
+            }
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return request
+    }
+
+    private func validate(_ response: URLResponse, data: Data? = nil) throws {
+        guard let http = response as? HTTPURLResponse else {
+            throw NSError(domain: "TrollStoreAPI", code: 3, userInfo: [NSLocalizedDescriptionKey: "Phản hồi máy chủ không hợp lệ."])
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            let message = data.flatMap { try? JSONDecoder().decode(APIErrorResponse.self, from: $0).error }
+                ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
+            throw NSError(domain: "TrollStoreAPI", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: message])
+        }
+    }
+}
+
+private enum UTTypeHelper {
+    static func mimeType(for extensionName: String) -> String {
+        switch extensionName.lowercased() {
+        case "ipa", "tipa": return "application/octet-stream"
+        case "zip": return "application/zip"
+        case "tar": return "application/x-tar"
+        case "gz": return "application/gzip"
+        default: return "application/octet-stream"
+        }
+    }
+}
