@@ -10,7 +10,7 @@ import multer from "multer";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { mkdir, unlink } from "node:fs/promises";
 import path from "node:path";
-import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const required = ["JWT_SECRET","ADMIN_EMAIL","ADMIN_PASSWORD_HASH","S3_ENDPOINT","S3_BUCKET","S3_ACCESS_KEY_ID","S3_SECRET_ACCESS_KEY"];
