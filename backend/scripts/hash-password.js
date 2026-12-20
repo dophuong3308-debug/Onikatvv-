@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
-const password = process.argv[2];
+const password = process.env.ADMIN_PASSWORD;
 if (!password || password.length < 14) {
-  console.error("Provide an admin password of at least 14 characters.");
+  console.error("Set ADMIN_PASSWORD to a value of at least 14 characters, then run this script.");
   process.exit(1);
 }
 console.log(await bcrypt.hash(password, 12));
