@@ -15,7 +15,24 @@ A SwiftUI iOS 16+ project generated with XcodeGen. The app combines five areas: 
 The backend is in `backend/`. It uses Node.js 22, SQLite for account/file metadata, bcrypt password hashing, short-lived JWTs, rate limits, owner-scoped file access, and S3-compatible object storage.
 
 1. Provision an S3-compatible bucket (for example Cloudflare R2 or MinIO) and a bucket-scoped access key.
-2. Copy `backend/.env.example` to `backend/.env`. Set a random 32+ character `JWT_SECRET`, admin email, bcrypt hash, S3 endpoint/bucket/region/credentials, and the public HTTPS API URL.
+2. Copy `backend/.env.example` to `backend/.env`. Set a random 32+ character `JWT_SECRET`, admin email, bcrypt hash (put the hash in single quotes in `.env` because it contains `# Troll Store ( VIP PRO IPA , TIPA , TAR OR ZIP )
+
+A SwiftUI iOS 16+ project generated with XcodeGen. The app combines five areas: Thư viện, BETA, VIP Admin, Cloud, and Project.
+
+## Current app features
+
+- **Thư viện:** imports supported IPA/TIPA/ZIP/TAR/GZ files into local Documents storage, lists, searches, shares, and deletes them.
+- **VIP Admin:** signs in against the backend and displays server-side admin overview data. Admin role is enforced by the API, not by a client-side switch.
+- **Cloud:** account registration/login, Keychain token storage, quota display, upload/list/download/delete against an S3-compatible backend. Upload staging is file-based rather than loading the entire file into app memory.
+- **BETA:** currently a placeholder for future beta features.
+- **Project:** project information and feature status.
+
+## Backend deployment — required for real Cloud and VIP Admin
+
+The backend is in `backend/`. It uses Node.js 22, SQLite for account/file metadata, bcrypt password hashing, short-lived JWTs, rate limits, owner-scoped file access, and S3-compatible object storage.
+
+1. Provision an S3-compatible bucket (for example Cloudflare R2 or MinIO) and a bucket-scoped access key.
+2. Copy `backend/.env.example` to `backend/.env`. ), S3 endpoint/bucket/region/credentials, and the public HTTPS API URL.
 3. Generate an admin password hash locally with `cd backend && npm install && read -s -p 'Admin password: ' ADMIN_PASSWORD; echo; export ADMIN_PASSWORD; npm run admin-hash; unset ADMIN_PASSWORD`. Keep the password and hash private.
 4. Deploy with `docker compose up -d --build` from `backend/`, behind an HTTPS reverse proxy.
 5. Set the app's Cloud API address to the deployed HTTPS URL. Create a normal account in the app; sign in to VIP Admin with the provisioned admin account.
