@@ -177,7 +177,7 @@ private struct LibraryView: View {
 
 private struct BetaView: View {
     @AppStorage("CloudAddress") private var cloudAddress = ""
-    @StateObject private var api = RemoteAPI()
+    @EnvironmentObject private var api: RemoteAPI
     @State private var licenseCode = ""
     @State private var status = "Đăng nhập tài khoản trong tab Cloud để kiểm tra hoặc kích hoạt VIP."
     @State private var isVIP = false
@@ -270,7 +270,7 @@ private struct BetaView: View {
 
 private struct AdminView: View {
     @AppStorage("CloudAddress") private var cloudAddress = ""
-    @StateObject private var api = RemoteAPI()
+    @EnvironmentObject private var api: RemoteAPI
     @State private var email = ""
     @State private var password = ""
     @State private var status = "Đăng nhập bằng tài khoản quản trị đã cấu hình trên máy chủ."
@@ -382,7 +382,7 @@ private struct AdminView: View {
 
 private struct CloudView: View {
     @AppStorage("CloudAddress") private var cloudAddress = ""
-    @StateObject private var api = RemoteAPI()
+    @EnvironmentObject private var api: RemoteAPI
     @Environment(\.openURL) private var openURL
     @State private var email = ""
     @State private var password = ""
