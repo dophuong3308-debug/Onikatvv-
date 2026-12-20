@@ -149,6 +149,7 @@ final class RemoteAPI: ObservableObject {
             try output.close()
 
             var request = try makeRequest(base: base, path: "/api/cloud/upload", method: "POST", authenticated: true)
+            request.timeoutInterval = 3600
             request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
             let (_, response) = try await session.upload(for: request, fromFile: temporary)
             try validate(response)
