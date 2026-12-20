@@ -5,7 +5,8 @@ A SwiftUI iOS 16+ project generated with XcodeGen. The app combines five areas: 
 ## Current app features
 
 - **Thư viện:** imports supported IPA/TIPA/ZIP/TAR/GZ files into local Documents storage, lists, searches, shares, and deletes them.
-- **VIP Admin:** signs in against the backend and displays server-side admin overview data. Admin role is enforced by the API, not by a client-side switch.
+- **VIP Admin:** signs in against the backend, displays server-side admin metrics, and issues one-account VIP codes with configurable expiry. Raw codes are shown only once; the server stores only SHA-256 hashes.
+- **BETA / VIP:** lets a signed-in user activate a VIP code and check the entitlement status.
 - **Cloud:** account registration/login, Keychain token storage, quota display, upload/list/download/delete against an S3-compatible backend. Upload staging is file-based rather than loading the entire file into app memory.
 - **BETA:** currently a placeholder for future beta features.
 - **Project:** project information and feature status.
@@ -39,7 +40,7 @@ The backend is in `backend/`. It uses Node.js 22, SQLite for account/file metada
 
 The default per-user quota is **100 GiB (107,374,182,400 bytes)**. This is an enforced account quota, not free or pre-purchased capacity. Actual available storage, backup, retention, availability, and cost depend on the S3 provider and bucket plan. The backend does not create or pay for a storage account. Configure provider-side lifecycle/versioning and independent backups before storing important data.
 
-API routes and deployment details: [backend/README.md](backend/README.md).
+API routes include `POST /api/admin/licenses`, `GET /api/admin/licenses`, `POST /api/vip/activate`, and `GET /api/vip/status`, in addition to the account and Cloud endpoints. Deployment details: [backend/README.md](backend/README.md).
 
 ## IPA build and signing
 
