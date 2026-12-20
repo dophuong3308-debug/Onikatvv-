@@ -1,0 +1,59 @@
+name: Build Troll Store Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/android-apk.yml"
+      - "README.md"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build Android APK
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :app:assembleRelease
+          APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -s "$APK"
+          cp "$APK" Troll_Store_Android_UNSIGNED.apk
+          file Troll_Store_Android_UNSIGNED.apk
+          unzip -t Troll_Store_Android_UNSIGNED.apk
+
+      - name: Publish public Android APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: Troll Store Android
+          make_latest: false
+          files: Troll_Store_Android_UNSIGNED.apk
+          fail_on_unmatched_files: true
+          overwrite_files: true
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Troll-Store-Android-APK
+          path: Troll_Store_Android_UNSIGNED.apk
+          if-no-files-found: error
+          retention-days: 30
