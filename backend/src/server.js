@@ -136,8 +136,18 @@ function oauthConfig(res, key) {
  return values;
 }
 async function socialAccount({ provider, subject, email, emailVerified }) {
- if (!subject || !email || !emailVerified) {
-  const error = new Error("The provider must return a verified email address.");
+ if (!subject) {
+  const error = new Error("The provider identity is missing.");
+  error.status = 403;
+  throw error;
+ }
+ const column = provider === "google" ? "google_sub" : "apple_sub";
+ const bySubject = db.prepare(`SELECT * FROM users WHERE ${column}=?`).get(subject);
+ // Apple may omit the email claim after the first authorization. A previously
+ // linked, verified subject remains sufficient to identify the same account.
+ if (bySubject && !email) return bySubject;
+ if (!email || !emailVerified) {
+  const error = new Error("The provider must return a verified email address for first-time linking.");
   error.status = 403;
   throw error;
  }
@@ -147,8 +157,6 @@ async function socialAccount({ provider, subject, email, emailVerified }) {
   error.status = 400;
   throw error;
  }
- const column = provider === "google" ? "google_sub" : "apple_sub";
- const bySubject = db.prepare(`SELECT * FROM users WHERE ${column}=?`).get(subject);
  if (bySubject) {
   if (bySubject.email !== normalizedEmail) {
    const error = new Error("This provider identity is already linked to another email.");
