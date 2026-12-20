@@ -16,7 +16,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 const required = ["JWT_SECRET","ADMIN_EMAIL","ADMIN_PASSWORD_HASH","S3_ENDPOINT","S3_BUCKET","S3_ACCESS_KEY_ID","S3_SECRET_ACCESS_KEY"];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
 if (process.env.JWT_SECRET.length < 32) throw new Error("JWT_SECRET must contain at least 32 characters.");
-if (!/^\\$2[aby]\\$/.test(process.env.ADMIN_PASSWORD_HASH)) throw new Error("ADMIN_PASSWORD_HASH must be a bcrypt hash; generate it with the password-hash script.");
+if (!/^\$2[aby]\$/.test(process.env.ADMIN_PASSWORD_HASH)) throw new Error("ADMIN_PASSWORD_HASH must be a bcrypt hash; generate it with the password-hash script.");
 const PORT = Number(process.env.PORT || 8080);
 const QUOTA = Number(process.env.USER_STORAGE_QUOTA_BYTES || 107374182400);
 const MAX_UPLOAD = Number(process.env.MAX_UPLOAD_BYTES || 2147483648);
