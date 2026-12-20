@@ -26,6 +26,10 @@ Node.js 22 API with SQLite metadata and S3-compatible object storage (Cloudflare
 - `POST /api/auth/login` JSON `{email,password}`
 - `GET /api/me` Bearer token
 - `GET /api/admin/overview` admin Bearer token
+- `POST /api/admin/licenses` admin Bearer token, JSON `{durationDays}` (1–3650); returns the raw code once
+- `GET /api/admin/licenses` admin Bearer token (metadata only; never returns raw codes)
+- `POST /api/vip/activate` user Bearer token, JSON `{code}` (one account per code)
+- `GET /api/vip/status` user Bearer token
 - `GET /api/cloud/files` Bearer token
 - `POST /api/cloud/upload` multipart field `file`, Bearer token
 - `GET /api/cloud/files/:id/download` Bearer token (returns a 120-second signed URL)
