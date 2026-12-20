@@ -64,7 +64,7 @@ jobs:
             exit 1
           fi
           case "$PROFILE_APP_ID" in
-            "$IOS_TEAM_ID.$BUNDLE_ID"|"$IOS_TEAM_ID."*)
+            "$IOS_TEAM_ID.$BUNDLE_ID"|"$IOS_TEAM_ID.${BUNDLE_ID%.*}."*)
               ;;
             *)
               echo "::error::Provisioning profile does not match the app bundle identifier."
