@@ -21,7 +21,7 @@ private enum StoreTab: String, CaseIterable {
 
 struct MainTabView: View {
     @State private var selection: StoreTab = .library
-    @EnvironmentObject private var api: RemoteAPI
+    @StateObject private var api = RemoteAPI()
 
     var body: some View {
         TabView(selection: $selection) {
