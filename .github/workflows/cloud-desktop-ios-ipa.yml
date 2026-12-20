@@ -1,4 +1,5 @@
 name: Build Cloud Desktop iOS IPA
+# Build target uses the standalone CloudDesktop SwiftUI target.
 
 on:
   workflow_dispatch:
