@@ -7,6 +7,9 @@ on:
     paths:
       - "TrollStore/**"
       - "project.yml"
+      - "backend/**"
+      - "README.md"
+      - ".gitignore"
       - ".github/workflows/ios-unsigned-ipa.yml"
 
 permissions:
