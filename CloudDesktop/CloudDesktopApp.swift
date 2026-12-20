@@ -9,6 +9,7 @@ private enum CloudConfig {
     static let signedWorkflowURL = URL(string: "https://github.com/" + repository + "/actions/workflows/ios-signed-ipa.yml")!
 }
 
+@main
 struct CloudDesktopApp: App {
     var body: some Scene {
         WindowGroup {
