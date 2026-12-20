@@ -73,7 +73,38 @@ test("auth, admin authorization, quota metadata and health endpoints", async (t)
   });
   assert.equal(overview.status, 200);
   const metrics = await overview.json();
-  assert.equal(metrics.users, 2);
+  assert.equal(metrics.users, 3);
+  assert.equal(metrics.licenses, 1);
+
+  const issueLicense = await fetch(base + "/api/admin/licenses", {
+    method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${admin.token}` },
+    body: JSON.stringify({ durationDays: 365 })
+  });
+  assert.equal(issueLicense.status, 201);
+  const license = await issueLicense.json();
+  assert.match(license.code, /^TSVIP-/);
+  const activate = await fetch(base + "/api/vip/activate", {
+    method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${user.token}` },
+    body: JSON.stringify({ code: license.code })
+  });
+  assert.equal(activate.status, 200);
+  assert.equal((await activate.json()).active, true);
+
+  const vipStatus = await fetch(base + "/api/vip/status", {
+    headers: { authorization: `Bearer ${user.token}` }
+  });
+  assert.equal((await vipStatus.json()).active, true);
+
+  const secondUserResponse = await fetch(base + "/api/auth/register", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "second@example.test", password: "Another-long-password-2026!" })
+  });
+  const secondUser = await secondUserResponse.json();
+  const reuse = await fetch(base + "/api/vip/activate", {
+    method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${secondUser.token}` },
+    body: JSON.stringify({ code: license.code })
+  });
+  assert.equal(reuse.status, 409);
 
   const files = await fetch(base + "/api/cloud/files", {
     headers: { authorization: `Bearer ${user.token}` }
