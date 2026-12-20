@@ -15,7 +15,7 @@ Node.js 22 API with SQLite metadata and S3-compatible object storage (Cloudflare
 
 1. Provision an S3-compatible bucket and access key with access limited to that bucket.
 2. Copy `.env.example` to `.env`; set a random JWT_SECRET (32+ characters), admin email, bcrypt password hash, S3 endpoint, bucket, region, and credentials.
-3. Generate an admin password hash locally: `npm install` then `npm run admin-hash -- 'a-long-unique-password'`. Keep the password and hash private.
+3. Generate an admin password hash locally: `npm install` then `read -s -p 'Admin password: ' ADMIN_PASSWORD; echo; export ADMIN_PASSWORD; npm run admin-hash; unset ADMIN_PASSWORD`. Keep the password and hash private.
 4. Run `docker compose up -d --build`.
 5. Configure HTTPS reverse proxy and set APP_ORIGIN to the app's allowed origin where applicable.
 6. Test `GET /health`, register/login, upload, list, download, and delete.
