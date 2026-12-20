@@ -255,6 +255,10 @@ private struct LibraryView: View {
     @State private var showingImporter = false
     @State private var searchText = ""
     @State private var errorMessage: String?
+    @AppStorage("SigningServerEnabled") private var signingServerEnabled = true
+    @AppStorage("SigningGitHubEnabled") private var signingGitHubEnabled = true
+    @AppStorage("PreferredSigningProvider") private var preferredSigningProvider = "github"
+    @AppStorage("SigningServerAddress") private var signingServerAddress = ""
 
     private var visibleFiles: [URL] {
         guard !searchText.isEmpty else { return store.files }
@@ -268,6 +272,51 @@ private struct LibraryView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section("Cấu hình ký IPA") {
+                    Toggle(isOn: $signingServerEnabled) {
+                        Label("A. Máy chủ ký riêng", systemImage: "server.rack")
+                    }
+                    Toggle(isOn: $signingGitHubEnabled) {
+                        Label("B. GitHub Actions", systemImage: "chevron.left.forwardslash.chevron.right")
+                    }
+                    Picker("Phương án ưu tiên", selection: $preferredSigningProvider) {
+                        if signingServerEnabled {
+                            Text("Máy chủ riêng").tag("server")
+                        }
+                        if signingGitHubEnabled {
+                            Text("GitHub Actions").tag("github")
+                        }
+                    }
+                    .disabled(!signingServerEnabled && !signingGitHubEnabled)
+                    if signingServerEnabled {
+                        TextField("Địa chỉ máy chủ ký HTTPS", text: $signingServerAddress)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Text("Máy chủ ký riêng cần dịch vụ macOS worker tương thích. Backend Cloud hiện tại chưa thực hiện ký IPA.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if signingGitHubEnabled {
+                        Text("GitHub Actions: workflow ký hiện có chạy thủ công và ký bản dựng của dự án; chưa nhận IPA tùy ý tải lên từ ứng dụng.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if !signingServerEnabled && !signingGitHubEnabled {
+                        Text("Hãy bật ít nhất một phương án ký.")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    } else if preferredSigningProvider == "server" && !signingServerEnabled {
+                        Text("Phương án ưu tiên đang tắt. Hãy bật máy chủ riêng hoặc chọn GitHub Actions.")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    } else if preferredSigningProvider == "github" && !signingGitHubEnabled {
+                        Text("Phương án ưu tiên đang tắt. Hãy bật GitHub Actions hoặc chọn máy chủ riêng.")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                }
+
                 Section {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(alignment: .firstTextBaseline, spacing: 7) {
@@ -333,7 +382,7 @@ private struct LibraryView: View {
                 }
 
                 Section {
-                    Text("Thư viện hỗ trợ nhập, lưu cục bộ, tìm kiếm, chia sẻ và xóa tệp. Ký IPA được thực hiện qua quy trình GitHub Actions riêng khi đã cấu hình chứng chỉ hợp lệ.")
+                    Text("Thư viện hỗ trợ nhập, lưu cục bộ, tìm kiếm, chia sẻ và xóa tệp. Cấu hình ký IPA cho phép bật cả máy chủ riêng và GitHub Actions; chức năng ký thực tế chỉ hoạt động sau khi triển khai worker/API và cấu hình chứng chỉ hợp lệ.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -913,7 +962,7 @@ private struct ProjectView: View {
                     Label("Project", systemImage: "hammer")
                 }
                 Section("Phần chưa hoàn tất") {
-                    Text("VIP Admin và Cloud đã có luồng API trong ứng dụng. Backend cần được triển khai cùng bucket S3; ký IPA cần chứng chỉ Apple hợp lệ trong GitHub Secrets. Tính năng BETA và cài đặt IPA trực tiếp trong ứng dụng vẫn chưa được triển khai.")
+                    Text("Cấu hình ký IPA hỗ trợ bật đồng thời máy chủ riêng và GitHub Actions, đồng thời chọn phương án ưu tiên trong Thư viện. Máy chủ riêng vẫn cần macOS signing worker và API HTTPS; GitHub Actions cần cấu hình GitHub Secrets. Workflow hiện tại ký bản dựng của dự án, chưa nhận IPA tùy ý từ ứng dụng. Cài đặt OTA cần IPA đã ký hợp lệ và người dùng xác nhận trên iPhone.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
