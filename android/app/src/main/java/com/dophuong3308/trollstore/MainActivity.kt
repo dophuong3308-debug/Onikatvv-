@@ -19,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,6 +27,8 @@ private val Ink = Color(0xFF090514)
 private val Panel = Color(0xFF1B1034)
 private val Violet = Color(0xFF9B45FF)
 private val Gold = Color(0xFFFFC928)
+private const val PREFS = "troll_store_library"
+private const val FILE_URIS = "file_uris"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,9 +44,27 @@ private fun TrollStoreApp() {
         Icons.Default.Shield, Icons.Default.Cloud, Icons.Default.Build)
     var selected by remember { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
-    val files = remember { mutableStateListOf<Uri>() }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
-        files.addAll(it)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val files = remember {
+        mutableStateListOf<Uri>().apply {
+            val saved = context.getSharedPreferences(PREFS, 0).getStringSet(FILE_URIS, emptySet()).orEmpty()
+            saved.forEach { value -> runCatching { add(Uri.parse(value)) } }
+        }
+    }
+    fun persistFiles() {
+        context.getSharedPreferences(PREFS, 0).edit()
+            .putStringSet(FILE_URIS, files.map { it.toString() }.toSet()).apply()
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { selectedUris ->
+        selectedUris.forEach { uri ->
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            if (uri !in files) files.add(uri)
+        }
+        persistFiles()
     }
 
     MaterialTheme(colorScheme = darkColorScheme(
@@ -85,10 +104,23 @@ private fun TrollStoreApp() {
             ) {
                 when (selected) {
                     0 -> HomeScreen(onOpen = { selected = it })
-                    1 -> LibraryScreen(files, onImport = { picker.launch(arrayOf("*/*")) }, refresh)
-                    2 -> InfoScreen("👑 BETA", "Khu vực BETA", "Bản Android đang được xây dựng. Chức năng kích hoạt sẽ kết nối API sau khi cấu hình máy chủ.")
-                    3 -> InfoScreen("🛡 VIP Admin", "Quản trị VIP", "Màn hình Android đã được tạo. Đăng nhập quản trị và cấp mã chỉ hoạt động khi kết nối backend đã triển khai.")
-                    4 -> InfoScreen("☁ Cloud", "Lưu trữ đám mây", "Kết nối API và kho S3 riêng chưa được cấu hình trong bản Android này. Không hiển thị dung lượng giả.")
+                    1 -> LibraryScreen(
+                        files = files,
+                        onImport = { picker.launch(arrayOf("*/*")) },
+                        onRemove = { uri ->
+                            files.remove(uri)
+                            runCatching {
+                                context.contentResolver.releasePersistableUriPermission(
+                                    uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                )
+                            }
+                            persistFiles()
+                        },
+                        refresh = refresh
+                    )
+                    2 -> InfoScreen("👑 BETA", "Khu vực BETA", "Bản Android đang được xây dựng. Chức năng kích hoạt chưa được kết nối API.")
+                    3 -> InfoScreen("🛡 VIP Admin", "Quản trị VIP", "Giao diện đã có. Đăng nhập quản trị và cấp mã chưa được tích hợp trên Android.")
+                    4 -> InfoScreen("☁ Cloud", "Lưu trữ đám mây", "API và kho S3 chưa được cấu hình. Dung lượng 100 GiB chỉ là hạn mức phần mềm, không phải dung lượng đã cấp.")
                     else -> InfoScreen("🚀 Project", "Dự án", "Troll Store Android · Phiên bản khởi tạo 1.0.0")
                 }
             }
@@ -137,17 +169,49 @@ private fun HomeScreen(onOpen: (Int) -> Unit) {
 }
 
 @Composable
-private fun LibraryScreen(files: List<Uri>, onImport: () -> Unit, refresh: Int) {
-    val context = LocalContext.current
+private fun LibraryScreen(
+    files: List<Uri>,
+    onImport: () -> Unit,
+    onRemove: (Uri) -> Unit,
+    refresh: Int
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val resolver = context.contentResolver
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Thư viện", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Nhập và quản lý tệp trên thiết bị Android.", color = Color.LightGray)
-        Button(onClick = onImport) { Icon(Icons.Default.FileOpen, null); Spacer(Modifier.width(8.dp)); Text("Nhập tệp") }
-        Text("Đã chọn: ${files.size} tệp", color = Color.White)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(files) { uri ->
-                Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                    Text(uri.lastPathSegment ?: uri.toString(), color = Color.White, modifier = Modifier.padding(14.dp))
+        Text("Nhập và quản lý danh sách tệp trên thiết bị Android.", color = Color.LightGray)
+        Button(onClick = onImport) {
+            Icon(Icons.Default.FileOpen, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Nhập tệp")
+        }
+        Text("Đã chọn: ${files.size} tệp · Lần làm mới: $refresh", color = Color.White)
+        if (files.isEmpty()) {
+            Text("Chưa có tệp. Chọn “Nhập tệp” để thêm vào thư viện.", color = Color.LightGray)
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(files, key = { it.toString() }) { uri ->
+                    val name = remember(uri, refresh) {
+                        runCatching {
+                            resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                                ?.use { cursor ->
+                                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                                }
+                        }.getOrNull() ?: uri.lastPathSegment ?: "Tệp không tên"
+                    }
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.InsertDriveFile, null, tint = Violet)
+                            Spacer(Modifier.width(10.dp))
+                            Text(name, color = Color.White, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { onRemove(uri) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Xóa khỏi thư viện", tint = Color.LightGray)
+                            }
+                        }
+                    }
                 }
             }
         }
