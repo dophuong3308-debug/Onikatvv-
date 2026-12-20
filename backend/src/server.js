@@ -105,6 +105,7 @@ app.get("/api/cloud/files",auth,(req,res)=>{
 app.post("/api/cloud/upload",auth,upload.single("file"),async(req,res)=>{
  if (!req.file) return res.status(400).json({error:"A file is required"});
  const file=req.file, id=randomUUID(), key=`users/${req.user.id}/${id}`;
+ const safeName=path.basename(file.originalname).replace(/[\\/\r\n"]/g,"_").slice(0,240) || "upload.bin";
  const reserve=db.transaction(()=>{
   const current=db.prepare("SELECT used_bytes FROM users WHERE id=?").get(req.user.id);
   if (!current || current.used_bytes + file.size > QUOTA) throw new Error("QUOTA_EXCEEDED");
@@ -118,7 +119,7 @@ app.post("/api/cloud/upload",auth,upload.single("file"),async(req,res)=>{
   stored=true;
   db.prepare("INSERT INTO files(id,user_id,object_key,original_name,mime_type,size_bytes) VALUES(?,?,?,?,?,?)")
    .run(id,req.user.id,key,safeName,file.mimetype||"application/octet-stream",file.size);
-  res.status(201).json({id,name:path.basename(file.originalname),sizeBytes:file.size,usedBytes:req.user.used_bytes+file.size,quotaBytes:QUOTA});
+  res.status(201).json({id,name:safeName,sizeBytes:file.size,usedBytes:req.user.used_bytes+file.size,quotaBytes:QUOTA});
  } catch(e) {
   if(stored) await s3.send(new DeleteObjectCommand({Bucket:process.env.S3_BUCKET,Key:key})).catch(()=>{});
   if(reserved) db.prepare("UPDATE users SET used_bytes=MAX(0,used_bytes-?) WHERE id=?").run(file.size,req.user.id);
