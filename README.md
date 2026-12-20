@@ -38,7 +38,7 @@ See [backend/README.md](backend/README.md) for API routes and deployment details
 
 ## Public downloads
 
-- **Android APK (unsigned):** [Download Troll_Store_Android_UNSIGNED.apk](https://github.com/dophuong3308-debug/Onikatvv-/releases/download/android-latest/Troll_Store_Android_UNSIGNED.apk) — available after the Android build workflow succeeds. Android requires an APK; an iOS IPA cannot be installed or converted by renaming.
+- **Android APK:** Android source and build workflow are present, but the latest Android build has not passed validation. No verified public APK download is available yet. Android requires a native APK; an iOS IPA cannot be installed or converted by renaming.
 - **iOS IPA (unsigned):** [Open the latest iOS release](https://github.com/dophuong3308-debug/Onikatvv-/releases/latest) — sign with a valid certificate and provisioning profile before installation.
 
 ## Build and download
