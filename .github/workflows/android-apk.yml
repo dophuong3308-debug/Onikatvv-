@@ -51,8 +51,7 @@ jobs:
       - name: Publish public Android APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-latest
-          name: Troll Store Android
+          tag_name: build-35
           make_latest: false
           files: Troll_Store_Android_UNSIGNED.apk
           fail_on_unmatched_files: true
