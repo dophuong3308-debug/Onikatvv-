@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<title>TrollStore VIP · Cloud Desktop</title>
+<style>
+:root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0b1020;color:#eef2ff}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 20% 0%,#26365c 0,transparent 45%),linear-gradient(145deg,#10182d,#080b14)}
+.menu{height:42px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:#0b1020cc;border-bottom:1px solid #ffffff18;position:sticky;top:0;backdrop-filter:blur(16px);z-index:3}
+.brand{font-weight:700}.status{font-size:12px;color:#aab7d4}
+.shell{max-width:1100px;margin:30px auto;padding:0 16px}
+.window{border:1px solid #ffffff25;border-radius:18px;overflow:hidden;background:#111827eF;box-shadow:0 24px 80px #0008}
+.toolbar{height:48px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid #ffffff18;background:#1a2438}
+.dot{width:11px;height:11px;border-radius:50%;display:inline-block}.red{background:#ff6259}.yellow{background:#ffbd2e}.green{background:#28c840}
+.layout{display:grid;grid-template-columns:220px 1fr;min-height:590px}
+aside{padding:18px 12px;border-right:1px solid #ffffff18;background:#0d1424}
+.nav{display:block;width:100%;text-align:left;padding:11px 12px;margin:4px 0;border:0;border-radius:9px;background:transparent;color:#cbd5e1;font-size:14px}
+.nav.active,.nav:hover{background:#273653;color:white}
+main{padding:24px;min-width:0}.hero{padding:22px;border:1px solid #ffffff20;border-radius:14px;background:linear-gradient(120deg,#24385c,#19243a);margin-bottom:18px}
+h1{font-size:26px;margin:0 0 8px}.muted{color:#a9b7d0;line-height:1.55;font-size:14px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.card{border:1px solid #ffffff1c;background:#172238;border-radius:13px;padding:16px;min-width:0}
+.card h3{margin:0 0 8px;font-size:16px}.btn{display:inline-block;margin:8px 7px 0 0;padding:10px 13px;border-radius:9px;border:1px solid #ffffff24;background:#3156a4;color:white;text-decoration:none;font-size:13px;font-weight:650}
+.btn.secondary{background:#25334d}.btn:active{transform:translateY(1px)}
+input{width:100%;padding:11px;border-radius:9px;border:1px solid #ffffff2c;background:#0c1424;color:white;margin:8px 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0a1120;border:1px solid #ffffff18;padding:12px;border-radius:10px;font-size:12px;max-height:260px;overflow:auto}
+#repoList a{display:block;color:#a9c7ff;padding:7px 0;text-decoration:none;border-bottom:1px solid #ffffff12;font-size:13px}
+.note{font-size:12px;color:#91a1bd;margin-top:14px}
+footer{text-align:center;color:#7889a8;font-size:12px;padding:18px}
+@media(max-width:680px){.shell{margin:12px auto;padding:0 8px}.layout{grid-template-columns:1fr}.layout aside{display:flex;overflow:auto;border-right:0;border-bottom:1px solid #ffffff18;padding:8px}.nav{white-space:nowrap;width:auto;margin:0 3px;padding:9px}.cards{grid-template-columns:1fr}main{padding:15px}.hero{padding:17px}h1{font-size:22px}}
+</style>
+</head>
+<body>
+<div class="menu"><div class="brand"> TrollStore VIP · Cloud</div><div class="status">● Cloud Desktop · Web</div></div>
+<div class="shell"><section class="window">
+<div class="toolbar"><i class="dot red"></i><i class="dot yellow"></i><i class="dot green"></i><span style="margin-left:12px;font-size:13px;color:#bdc9df">TrollStore VIP Workspace</span></div>
+<div class="layout">
+<aside>
+<button class="nav active" data-page="home">⌂ Tổng quan</button>
+<button class="nav" data-page="github">◈ GitHub</button>
+<button class="nav" data-page="build">▣ Build IPA</button>
+<button class="nav" data-page="about">ⓘ Giới thiệu</button>
+</aside>
+<main>
+<section id="home" class="page">
+<div class="hero"><h1>Cloud Desktop</h1><div class="muted">Không gian làm việc trên trình duyệt, tối ưu cho iPhone. Không cần cài ứng dụng desktop và không chiếm dung lượng lưu trữ đáng kể trên điện thoại.</div>
+<a class="btn" href="https://github.com/dophuong3308-debug/Onikatvv-" target="_blank" rel="noopener">Mở repository ↗</a></div>
+<div class="cards">
+<div class="card"><h3>◈ GitHub Workspace</h3><p class="muted">Xem cấu trúc mã nguồn công khai của dự án trực tiếp từ GitHub.</p><button class="btn" onclick="show('github')">Mở GitHub</button></div>
+<div class="card"><h3>▣ macOS Build Runner</h3><p class="muted">Dùng máy chủ macOS do GitHub Actions cung cấp để chạy Xcode build.</p><button class="btn" onclick="show('build')">Mở Build IPA</button></div>
+</div>
+<p class="note">Lưu ý: Đây là giao diện web mô phỏng desktop, không phải macOS VM. Không có Xcode chạy bên trong trang này.</p>
+</section>
+<section id="github" class="page" hidden>
+<h1>GitHub Explorer</h1><p class="muted">Đang đọc danh sách file công khai từ repository dự án.</p>
+<div class="card"><h3>dophuong3308-debug / Onikatvv-</h3><div id="repoList">Đang tải danh sách…</div><pre id="fileView">Chọn một file để xem nội dung.</pre></div>
+<a class="btn secondary" href="https://github.com/dophuong3308-debug/Onikatvv-" target="_blank" rel="noopener">Mở GitHub đầy đủ ↗</a>
+</section>
+<section id="build" class="page" hidden>
+<h1>Build IPA</h1><p class="muted">Các tác vụ build thực tế được thực hiện trên GitHub Actions macOS runner.</p>
+<div class="cards">
+<div class="card"><h3>IPA không ký (Unsigned)</h3><p class="muted">Tạo gói IPA để tải về và tự ký bằng công cụ tương thích.</p><a class="btn" href="https://github.com/dophuong3308-debug/Onikatvv-/actions/workflows/ios-unsigned-ipa.yml" target="_blank" rel="noopener">Mở workflow ↗</a></div>
+<div class="card"><h3>IPA đã ký (Signed)</h3><p class="muted">Yêu cầu chứng chỉ và provisioning profile hợp lệ được lưu an toàn trong GitHub Secrets.</p><a class="btn" href="https://github.com/dophuong3308-debug/Onikatvv-/actions/workflows/ios-signed-ipa.yml" target="_blank" rel="noopener">Mở workflow ↗</a></div>
+</div>
+<p class="note">Không nhập hoặc dán mật khẩu, private key, P12 hay token GitHub vào trang này. Hãy cấu hình bí mật trong GitHub Settings → Secrets and variables → Actions.</p>
+</section>
+<section id="about" class="page" hidden>
+<h1>Thông tin Cloud Desktop</h1>
+<div class="card"><p class="muted">Phiên bản khởi tạo: giao diện desktop responsive, GitHub Explorer chỉ đọc dữ liệu công khai và liên kết đến hai workflow IPA hiện có.</p><p class="muted">Chưa có máy Mac ảo riêng, lưu trữ đám mây 100 GB, đăng nhập OAuth, chỉnh sửa/commit file từ trình duyệt hoặc bộ ký IPA độc lập. Các chức năng đó cần backend và quyền truy cập được cấu hình riêng.</p></div>
+</section>
+</main></div></section><footer>TrollStore VIP · Cloud Desktop · GitHub Pages</footer></div>
+<script>
+const repo="dophuong3308-debug/Onikatvv-";
+function show(id){document.querySelectorAll(".page").forEach(p=>p.hidden=p.id!==id);document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.page===id))}
+document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>show(b.dataset.page)));
+async function loadRepo(){const box=document.getElementById("repoList");try{const r=await fetch("https://api.github.com/repos/"+repo+"/contents");if(!r.ok)throw new Error("GitHub API trả về "+r.status);const items=await r.json();box.replaceChildren();items.forEach(item=>{const a=document.createElement("a");a.href="#";a.textContent=(item.type==="dir"?"📁 ":"📄 ")+item.name;a.addEventListener("click",async e=>{e.preventDefault();const view=document.getElementById("fileView");if(item.type==="dir"){view.textContent="Thư mục: "+item.path+" — mở trên GitHub để duyệt sâu hơn.";return}view.textContent="Đang tải "+item.path+"…";try{const x=await fetch(item.url);const data=await x.json();view.textContent=data.content?atob(data.content.replace(/\n/g,"")):"Không có nội dung văn bản."; }catch(err){view.textContent="Không thể đọc file: "+err.message}});box.appendChild(a)})}catch(e){box.textContent="Không tải được repository: "+e.message}}
+loadRepo();
+</script>
+</body></html>
