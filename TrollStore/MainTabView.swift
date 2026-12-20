@@ -459,6 +459,15 @@ private struct BetaView: View {
             .task {
                 if api.isAuthenticated { await refreshVIP() }
             }
+            .onChange(of: api.isAuthenticated) { authenticated in
+                if authenticated {
+                    Task { await refreshVIP() }
+                } else {
+                    isVIP = false
+                    expiresAt = nil
+                    status = "Đăng nhập tài khoản trong tab Cloud để kiểm tra hoặc kích hoạt VIP."
+                }
+            }
         }
     }
 
@@ -582,7 +591,15 @@ private struct AdminView: View {
             }
             .navigationTitle("VIP Admin")
             .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
-                if api.isAuthenticated { Task { await reloadAdminOverview() } }
+                if api.isAuthenticated && isAdminVerified { Task { await reloadAdminOverview() } }
+            }
+            .onChange(of: api.isAuthenticated) { authenticated in
+                if !authenticated {
+                    isAdminVerified = false
+                    overview = nil
+                    generatedCode = nil
+                    status = "Đăng nhập bằng tài khoản quản trị đã cấu hình trên máy chủ."
+                }
             }
         }
     }
@@ -621,7 +638,9 @@ private struct AdminView: View {
             let result = try await api.login(base: cloudAddress, email: email, password: password)
             guard result.user.role == "admin" else {
                 api.logout()
+                isAdminVerified = false
                 overview = nil
+                generatedCode = nil
                 status = "Tài khoản này không có quyền quản trị."
                 return
             }
@@ -815,8 +834,8 @@ private struct CloudView: View {
             quotaBytes = response.quotaBytes
             password = ""
             status = createAccount
-                ? "Tạo tài khoản thành công: \\(response.user.email)."
-                : "Đăng nhập thành công: \\(response.user.email)."
+                ? "Tạo tài khoản thành công: \(response.user.email)."
+                : "Đăng nhập thành công: \(response.user.email)."
             await refreshFiles(updateStatus: false)
         } catch {
             status = error.localizedDescription
