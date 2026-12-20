@@ -24,7 +24,9 @@
     "jsonwebtoken": "^9.0.2",
     "better-sqlite3": "^11.9.1",
     "multer": "^2.0.2",
-    "@aws-sdk/s3-request-presigner": "^3.800.0"
+    "@aws-sdk/s3-request-presigner": "^3.800.0",
+    "google-auth-library": "^9.15.1",
+    "jose": "^5.9.6"
   },
   "devDependencies": {}
 }
