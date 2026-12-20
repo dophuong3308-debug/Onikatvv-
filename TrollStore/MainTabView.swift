@@ -177,8 +177,6 @@ private struct BetaView: View {
     @State private var isVIP = false
     @State private var expiresAt: String?
     @State private var isBusy = false
-    @State private var licenseDays = 365
-    @State private var generatedCode: String?
 
     var body: some View {
         NavigationStack {
@@ -272,6 +270,8 @@ private struct AdminView: View {
     @State private var status = "Đăng nhập bằng tài khoản quản trị đã cấu hình trên máy chủ."
     @State private var overview: AdminOverview?
     @State private var isBusy = false
+    @State private var licenseDays = 365
+    @State private var generatedCode: String?
 
     var body: some View {
         NavigationStack {
