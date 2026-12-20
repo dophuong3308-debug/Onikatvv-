@@ -1,0 +1,20 @@
+name: TrollStoreAllInOne
+options:
+  bundleIdPrefix: com.dophuong3308
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  TrollStoreAllInOne:
+    type: application
+    platform: iOS
+    sources:
+      - path: TrollStore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dophuong3308.trollstore.vip
+        PRODUCT_NAME: "Troll Store"
+        INFOPLIST_KEY_CFBundleDisplayName: "Troll Store ( VIP PRO IPA , TIPA , TAR OR ZIP )"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
