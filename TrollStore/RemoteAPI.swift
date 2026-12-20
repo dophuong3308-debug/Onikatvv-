@@ -32,8 +32,22 @@ struct CloudFilesResponse: Decodable {
 struct AdminOverview: Decodable {
     let users: Int
     let files: Int
+    let licenses: Int
     let storedBytes: Int64
     let perUserQuotaBytes: Int64
+}
+
+struct LicenseCreated: Decodable {
+    let id: String
+    let code: String
+    let plan: String
+    let expiresAt: String
+}
+
+struct VIPStatus: Decodable {
+    let active: Bool
+    let plan: String?
+    let expiresAt: String?
 }
 
 private struct APIErrorResponse: Decodable {
@@ -118,6 +132,24 @@ final class RemoteAPI: ObservableObject {
 
     func adminOverview(base: String) async throws -> AdminOverview {
         try await send(base: base, path: "/api/admin/overview", method: "GET", body: nil)
+    }
+
+    func createLicense(base: String, durationDays: Int) async throws -> LicenseCreated {
+        try await send(
+            base: base, path: "/api/admin/licenses", method: "POST",
+            body: try JSONSerialization.data(withJSONObject: ["durationDays": durationDays])
+        )
+    }
+
+    func activateVIP(base: String, code: String) async throws -> VIPStatus {
+        try await send(
+            base: base, path: "/api/vip/activate", method: "POST",
+            body: try JSONSerialization.data(withJSONObject: ["code": code])
+        )
+    }
+
+    func vipStatus(base: String) async throws -> VIPStatus {
+        try await send(base: base, path: "/api/vip/status", method: "GET", body: nil)
     }
 
     func cloudFiles(base: String) async throws -> CloudFilesResponse {
