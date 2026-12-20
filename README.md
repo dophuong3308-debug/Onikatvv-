@@ -36,6 +36,11 @@ The default per-account quota is **100 GiB (107,374,182,400 bytes)**. This is a 
 
 See [backend/README.md](backend/README.md) for API routes and deployment details.
 
+## Public downloads
+
+- **Android APK (unsigned):** [Download Troll_Store_Android_UNSIGNED.apk](https://github.com/dophuong3308-debug/Onikatvv-/releases/download/android-latest/Troll_Store_Android_UNSIGNED.apk) — available after the Android build workflow succeeds. Android requires an APK; an iOS IPA cannot be installed or converted by renaming.
+- **iOS IPA (unsigned):** [Open the latest iOS release](https://github.com/dophuong3308-debug/Onikatvv-/releases/latest) — sign with a valid certificate and provisioning profile before installation.
+
 ## Build and download
 
 The **Build Troll Store IPA and source packages** GitHub Actions workflow builds the unsigned IPA, source ZIP and combined package. Open the repository's Actions tab, select the latest successful run, and download the artifacts.
