@@ -30,7 +30,7 @@ test("auth, admin authorization, quota metadata and health endpoints", async (t)
     S3_ACCESS_KEY_ID: "test-access",
     S3_SECRET_ACCESS_KEY: "test-secret"
   };
-  const child = spawn(process.execPath, ["src/server.js"], { cwd: path.resolve("backend"), env, stdio: "ignore" });
+  const child = spawn(process.execPath, ["src/server.js"], { cwd: process.cwd(), env, stdio: "ignore" });
   t.after(async () => {
     child.kill("SIGTERM");
     await rm(dir, { recursive: true, force: true });
