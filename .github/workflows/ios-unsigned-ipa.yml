@@ -41,6 +41,12 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Prepare app icon
+        run: |
+          set -euo pipefail
+          mkdir -p TrollStore/Assets.xcassets/AppIcon.appiconset
+          sips -s format png -z 1024 1024 TrollStore/AppIconSource.jpg --out TrollStore/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+
       - name: Generate Xcode project
         run: xcodegen generate
 
