@@ -8,7 +8,9 @@ import jwt from "jsonwebtoken";
 import Database from "better-sqlite3";
 import multer from "multer";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
-import { mkdir, unlink } from "node:fs/promises";
+import { mkdir, unlink, stat } from "node:fs/promises";
+import { createGzip, createGunzip } from "node:zlib";
+import { pipeline } from "node:stream/promises";
 import path from "node:path";
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -21,7 +23,7 @@ for (const key of required) if (!process.env[key]) throw new Error(`Missing requ
 if (process.env.JWT_SECRET.length < 32) throw new Error("JWT_SECRET must contain at least 32 characters.");
 if (!/^\$2[aby]\$/.test(process.env.ADMIN_PASSWORD_HASH)) throw new Error("ADMIN_PASSWORD_HASH must be a bcrypt hash; generate it with the password-hash script.");
 const PORT = Number(process.env.PORT || 8080);
-const QUOTA = Number(process.env.USER_STORAGE_QUOTA_BYTES || 107374182400);
+const QUOTA = Number(process.env.USER_STORAGE_QUOTA_BYTES || 99999000000);
 const MAX_UPLOAD = Number(process.env.MAX_UPLOAD_BYTES || 2147483648);
 const DATA_DIR = path.dirname(process.env.DATABASE_PATH || "/app/data/troll-store.sqlite");
 await mkdir(DATA_DIR, { recursive: true });
@@ -38,7 +40,8 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS files (
  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  object_key TEXT NOT NULL UNIQUE, original_name TEXT NOT NULL, mime_type TEXT NOT NULL,
- size_bytes INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ size_bytes INTEGER NOT NULL, object_bytes INTEGER NOT NULL DEFAULT 0,
+ compression TEXT NOT NULL DEFAULT "none", created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS files_user_idx ON files(user_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS licenses (
@@ -58,6 +61,10 @@ CREATE TABLE IF NOT EXISTS password_resets (
 );
 CREATE INDEX IF NOT EXISTS password_resets_user_idx ON password_resets(user_id);
 `);
+const fileColumns = new Set(db.prepare("PRAGMA table_info(files)").all().map(column => column.name));
+if (!fileColumns.has("object_bytes")) db.exec("ALTER TABLE files ADD COLUMN object_bytes INTEGER NOT NULL DEFAULT 0");
+if (!fileColumns.has("compression")) db.exec('ALTER TABLE files ADD COLUMN compression TEXT NOT NULL DEFAULT "none"');
+db.exec("UPDATE files SET object_bytes=size_bytes WHERE object_bytes=0 AND size_bytes>0");
 // Social identity columns are added without changing existing email/password accounts.
 const userColumns = new Set(db.prepare("PRAGMA table_info(users)").all().map(column => column.name));
 for (const [name, definition] of [
