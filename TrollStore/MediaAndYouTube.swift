@@ -4,6 +4,7 @@ import AVFoundation
 import AuthenticationServices
 import CryptoKit
 import Security
+import UIKit
 
 @MainActor
 final class AudioPlaybackModel: ObservableObject {
@@ -127,7 +128,7 @@ final class YouTubeAnalyticsModel: NSObject, ObservableObject, ASWebAuthenticati
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
-            .first(where: \.isKeyWindow) ?? ASPresentationAnchor()
+            .first(where: \.isKeyWindow) ?? UIWindow(frame: .zero)
     }
 
     func connectAndLoad() async {
