@@ -566,46 +566,113 @@ struct YouTubeAnalyticsSection: View {
 
 struct YouTubeWebViewSection: View {
     @State private var showingBrowser = false
+    @State private var isMinimized = false
 
     var body: some View {
         Section("YouTube • Xem video") {
             Label("Mở YouTube ngay trong Troll Store VIP", systemImage: "play.rectangle.fill")
                 .font(.subheadline.weight(.semibold))
-            Text("Có thể xem video công khai và tìm kiếm. Đăng nhập Google có thể bị giới hạn trong trình duyệt nhúng; dùng nút mở Safari hoặc ứng dụng YouTube nếu cần.")
+            Text("Xem YouTube trong cửa sổ toàn màn hình. Có thể thu nhỏ để quay lại ứng dụng hoặc thoát hẳn phiên xem.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Button {
-                showingBrowser = true
-            } label: {
-                Label("Mở YouTube", systemImage: "play.rectangle")
+
+            if isMinimized {
+                HStack(spacing: 12) {
+                    Image(systemName: "play.rectangle.fill")
+                        .font(.title2)
+                        .foregroundStyle(.red)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("YouTube đang thu nhỏ")
+                            .font(.subheadline.weight(.semibold))
+                        Text("Trang xem được giữ lại để mở tiếp.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    Button {
+                        showingBrowser = true
+                        isMinimized = false
+                    } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.headline)
+                    }
+                    .accessibilityLabel("Phóng to YouTube")
+                    Button(role: .destructive) {
+                        YouTubeBrowserSession.shared.close()
+                        isMinimized = false
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.title3)
+                    }
+                    .accessibilityLabel("Thoát hẳn YouTube")
+                }
+                .padding(.vertical, 6)
+            } else {
+                Button {
+                    YouTubeBrowserSession.shared.open()
+                    showingBrowser = true
+                } label: {
+                    Label("Mở YouTube toàn màn hình", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
             }
-            .sheet(isPresented: $showingBrowser) {
-                YouTubeWebViewSheet()
-            }
+        }
+        .fullScreenCover(isPresented: $showingBrowser) {
+            YouTubeWebViewSheet(
+                onMinimize: {
+                    isMinimized = true
+                    showingBrowser = false
+                },
+                onExit: {
+                    YouTubeBrowserSession.shared.close()
+                    isMinimized = false
+                    showingBrowser = false
+                }
+            )
         }
     }
 }
 
 private struct YouTubeWebViewSheet: View {
-    @Environment(\.dismiss) private var dismiss
+    let onMinimize: () -> Void
+    let onExit: () -> Void
 
     var body: some View {
-        NavigationStack {
-            YouTubeEmbeddedBrowser(session: .shared)
-                .ignoresSafeArea(edges: .bottom)
-                .navigationTitle("YouTube")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Safari") {
-                            UIApplication.shared.open(URL(string: "https://m.youtube.com")!)
-                        }
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VStack(spacing: 0) {
+                HStack(spacing: 14) {
+                    Text("YouTube")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Button {
+                        UIApplication.shared.open(URL(string: "https://m.youtube.com")!)
+                    } label: {
+                        Image(systemName: "safari")
                     }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Đóng") { dismiss() }
+                    .accessibilityLabel("Mở YouTube bằng Safari")
+                    Button(action: onMinimize) {
+                        Image(systemName: "minus.magnifyingglass")
                     }
+                    .accessibilityLabel("Thu nhỏ YouTube")
+                    Button(role: .destructive, action: onExit) {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("Thoát hẳn YouTube")
                 }
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 10)
+                .background(.black)
+
+                YouTubeEmbeddedBrowser(session: .shared)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.black)
+            }
         }
+        .statusBarHidden(false)
     }
 }
 
@@ -625,6 +692,17 @@ private final class YouTubeBrowserSession: ObservableObject {
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.allowsBackForwardNavigationGestures = true
         webView.load(URLRequest(url: URL(string: "https://m.youtube.com")!))
+    }
+
+    func open() {
+        if webView.url == nil || webView.url?.absoluteString == "about:blank" {
+            webView.load(URLRequest(url: URL(string: "https://m.youtube.com")!))
+        }
+    }
+
+    func close() {
+        webView.stopLoading()
+        webView.load(URLRequest(url: URL(string: "about:blank")!))
     }
 }
 
