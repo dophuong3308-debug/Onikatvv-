@@ -10,6 +10,7 @@ private enum StoreTab: String, CaseIterable {
     case admin = "VIP Admin"
     case cloud = "Cloud"
     case project = "Project"
+    case virtual = "iOS 28 Ảo"
 
     var symbol: String {
         switch self {
@@ -18,6 +19,7 @@ private enum StoreTab: String, CaseIterable {
         case .admin: return "lock.shield"
         case .cloud: return "cloud"
         case .project: return "hammer"
+        case .virtual: return "iphone.gen3"
         }
     }
 }
@@ -110,6 +112,11 @@ struct MainTabView: View {
                         .environmentObject(api)
                         .tabItem { Label(StoreTab.project.rawValue, systemImage: StoreTab.project.symbol) }
                         .tag(StoreTab.project)
+                    NavigationStack {
+                        IOS28VirtualView()
+                    }
+                    .tabItem { Label(StoreTab.virtual.rawValue, systemImage: StoreTab.virtual.symbol) }
+                    .tag(StoreTab.virtual)
                 }
                 .tint(.cyan)
                 .toolbarBackground(.visible, for: .tabBar)
@@ -849,6 +856,7 @@ private struct CloudView: View {
     @State private var status = "Cấu hình API để đăng nhập hoặc tạo tài khoản."
     @State private var isBusy = false
     @State private var showingImporter = false
+    @State private var showingPasswordReset = false
     @State private var selectedCloudPhotos: [PhotosPickerItem] = []
 
     private var normalizedEmail: String {
