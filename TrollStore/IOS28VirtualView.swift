@@ -63,7 +63,7 @@ struct IOS28VirtualView: View {
 
                 VStack(spacing: 0) {
                     deviceStatusBar
-                    Spacer(minLength: 18)
+                    Spacer(minLength: 6)
                     if showingControlCenter {
                         controlCenter
                             .transition(.move(edge: .top).combined(with: .opacity))
@@ -80,25 +80,25 @@ struct IOS28VirtualView: View {
                         homeScreen
                             .transition(.opacity)
                     }
-                    Spacer(minLength: 12)
+                    Spacer(minLength: 6)
                     bottomDock
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 10)
+                .padding(.horizontal, 4)
+                .padding(.top, 4)
+                .padding(.bottom, 4)
 
                 dynamicIsland
                     .frame(maxHeight: .infinity, alignment: .top)
                     .padding(.top, 7)
                     .allowsHitTesting(false)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 30, style: .continuous)
                     .stroke(Color.white.opacity(0.22), lineWidth: 1)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 1)
+            .padding(.vertical, 1)
             .frame(width: geometry.size.width, height: geometry.size.height)
             .animation(.spring(response: 0.38, dampingFraction: 0.88), value: activeApp)
             .animation(.spring(response: 0.38, dampingFraction: 0.88), value: showingControlCenter)
@@ -164,8 +164,8 @@ struct IOS28VirtualView: View {
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.white.opacity(0.65))
             }
-            .padding(.top, 34)
-            .padding(.bottom, 25)
+            .padding(.top, 22)
+            .padding(.bottom, 18)
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 15), count: 4), spacing: 22) {
                 ForEach(visibleApps) { app in
@@ -206,9 +206,9 @@ struct IOS28VirtualView: View {
         } label: {
             VStack(spacing: 6) {
                 Image(systemName: app.symbol)
-                    .font(.system(size: 25, weight: .semibold))
+                    .font(.system(size: 29, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 55, height: 55)
+                    .frame(width: 64, height: 64)
                     .background(
                         LinearGradient(colors: [app.tint, app.tint.opacity(0.72)], startPoint: .topLeading, endPoint: .bottomTrailing),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -216,7 +216,7 @@ struct IOS28VirtualView: View {
                     .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.18), lineWidth: 0.8))
                     .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
                 Text(app.title)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.white)
                     .lineLimit(1)
             }
@@ -310,7 +310,7 @@ struct IOS28VirtualView: View {
         .overlay(RoundedRectangle(cornerRadius: 25).stroke(.white.opacity(0.25), lineWidth: 1))
         .shadow(color: .black.opacity(0.25), radius: 18, y: 9)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.vertical, 12)
+        .padding(.vertical, 6)
     }
 
     private var settingsContent: some View {
