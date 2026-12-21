@@ -10,11 +10,7 @@ targets:
     sources:
       - path: TrollStore
     info:
-      properties:
-        CFBundleURLTypes:
-          - CFBundleURLName: youtube-oauth
-            CFBundleURLSchemes:
-              - com.googleusercontent.apps.REPLACE_WITH_GOOGLE_IOS_CLIENT_ID
+      path: TrollStore-Info.plist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dophuong3308.trollstore.vip
