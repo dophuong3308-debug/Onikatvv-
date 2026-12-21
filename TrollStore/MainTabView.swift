@@ -378,55 +378,7 @@ private struct LibraryView: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(appVault.items) { app in
-                    HStack(spacing: 12) {
-                        Image(systemName: app.symbol)
-                            .font(.title2)
-                            .foregroundStyle(.cyan)
-                            .frame(width: 42, height: 42)
-                            .background(Color.cyan.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(app.name).font(.subheadline.weight(.semibold))
-                            Text(app.bundleIdentifier.isEmpty ? "Ứng dụng đã lưu trong Thư viện" : app.bundleIdentifier)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        Menu {
-                            Button {
-                                selectedVaultApp = app
-                            } label: {
-                                Label("Mở chi tiết / dữ liệu", systemImage: "folder")
-                            }
-                            if let appStoreURL = app.appStoreURL, !appStoreURL.isEmpty {
-                                Button {
-                                    if let url = URL(string: appStoreURL) { UIApplication.shared.open(url) }
-                                } label: {
-                                    Label("Mở trang App Store", systemImage: "app.store")
-                                }
-                            }
-                            if !app.launchURL.isEmpty {
-                                Button {
-                                    if let url = URL(string: app.launchURL) { UIApplication.shared.open(url) }
-                                } label: {
-                                    Label("Mở ứng dụng", systemImage: "arrow.up.forward.app")
-                                }
-                            }
-                            Button(role: .destructive) {
-                                appVault.remove(app.id)
-                            } label: {
-                                Label("Xóa khỏi Thư viện", systemImage: "trash")
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis.circle")
-                                .font(.title3)
-                                .frame(width: 36, height: 36)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel("Tùy chọn ứng dụng \(app.name)")
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture { selectedVaultApp = app }
+                    appVaultRow(app)
                 }
             }
             Text("Nhấn giữ một ứng dụng trong Thư viện để xóa. Đây là kho ứng dụng/dữ liệu độc lập; iOS không cho phép ứng dụng này tự lấy hoặc chạy mọi app đã cài trên Màn hình chính.")
@@ -435,6 +387,59 @@ private struct LibraryView: View {
         } header: {
             Text("Kho ứng dụng riêng")
         }
+    }
+
+    @ViewBuilder
+    private func appVaultRow(_ app: AppVaultItem) -> some View {
+        HStack(spacing: 12) {
+                                Image(systemName: app.symbol)
+                                    .font(.title2)
+                                    .foregroundStyle(.cyan)
+                                    .frame(width: 42, height: 42)
+                                    .background(Color.cyan.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(app.name).font(.subheadline.weight(.semibold))
+                                    Text(app.bundleIdentifier.isEmpty ? "Ứng dụng đã lưu trong Thư viện" : app.bundleIdentifier)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 4)
+                                Menu {
+                                    Button {
+                                        selectedVaultApp = app
+                                    } label: {
+                                        Label("Mở chi tiết / dữ liệu", systemImage: "folder")
+                                    }
+                                    if let appStoreURL = app.appStoreURL, !appStoreURL.isEmpty {
+                                        Button {
+                                            if let url = URL(string: appStoreURL) { UIApplication.shared.open(url) }
+                                        } label: {
+                                            Label("Mở trang App Store", systemImage: "app.store")
+                                        }
+                                    }
+                                    if !app.launchURL.isEmpty {
+                                        Button {
+                                            if let url = URL(string: app.launchURL) { UIApplication.shared.open(url) }
+                                        } label: {
+                                            Label("Mở ứng dụng", systemImage: "arrow.up.forward.app")
+                                        }
+                                    }
+                                    Button(role: .destructive) {
+                                        appVault.remove(app.id)
+                                    } label: {
+                                        Label("Xóa khỏi Thư viện", systemImage: "trash")
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis.circle")
+                                        .font(.title3)
+                                        .frame(width: 36, height: 36)
+                                        .contentShape(Rectangle())
+                                }
+                                .accessibilityLabel("Tùy chọn ứng dụng \(app.name)")
+                            }
+                            .contentShape(Rectangle())
+                            .onTapGesture { selectedVaultApp = app }
     }
 
     var body: some View {
@@ -1390,6 +1395,70 @@ private struct ImageSearchSheet: View {
                 }
             }
         }
+    }
+}
+
+private struct GoogleSearchSheet: View {
+    @Binding var query: String
+    @Environment(\\.dismiss) private var dismiss
+    @State private var submittedQuery = ""
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    TextField("Tìm kiếm trên Google...", text: $query)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .onSubmit { submitSearch() }
+                    Button("Tìm") { submitSearch() }
+                        .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .textFieldStyle(.roundedBorder)
+                .padding(.horizontal)
+
+                if submittedQuery.isEmpty {
+                    EmptyStateView(
+                        title: "Tìm kiếm Google",
+                        detail: "Nhập từ khóa để mở kết quả tìm kiếm trên Google.",
+                        symbol: "magnifyingglass"
+                    )
+                    .frame(maxHeight: .infinity)
+                } else {
+                    GoogleSearchResultsWebView(query: submittedQuery)
+                }
+            }
+            .padding(.top, 12)
+            .navigationTitle("Google")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Đóng") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func submitSearch() {
+        submittedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+private struct GoogleSearchResultsWebView: UIViewRepresentable {
+    let query: String
+
+    func makeUIView(context: Context) -> WKWebView {
+        let webView = WKWebView()
+        webView.allowsBackForwardNavigationGestures = true
+        return webView
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        guard var components = URLComponents(string: "https://www.google.com/search") else { return }
+        components.queryItems = [URLQueryItem(name: "q", value: query)]
+        guard let url = components.url, webView.url != url else { return }
+        webView.load(URLRequest(url: url))
     }
 }
 
