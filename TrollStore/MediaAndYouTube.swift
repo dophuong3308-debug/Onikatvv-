@@ -133,7 +133,7 @@ final class YouTubeAnalyticsModel: NSObject, ObservableObject, ASWebAuthenticati
     }
 
     func connectAndLoad() async {
-        await connectAndLoad(prompt: "select_account")
+        await connectAndLoad(prompt: "select_account consent")
     }
 
     func connectAndLoad(prompt: String) async {
@@ -368,14 +368,14 @@ struct YouTubeAnalyticsSection: View {
 
             if model.channelName == nil {
                 Button {
-                    Task { await model.connectAndLoad(prompt: "select_account") }
+                    Task { await model.connectAndLoad(prompt: "select_account consent") }
                 } label: {
                     Label("Chọn tài khoản Google có sẵn", systemImage: "person.crop.circle")
                 }
                 .disabled(model.isBusy)
 
                 Button {
-                    Task { await model.connectAndLoad(prompt: "select_account") }
+                    Task { await model.connectAndLoad(prompt: "select_account consent") }
                 } label: {
                     Label("Đăng nhập bằng email / tài khoản khác", systemImage: "envelope")
                 }
@@ -389,7 +389,7 @@ struct YouTubeAnalyticsSection: View {
                 .disabled(model.isBusy)
 
                 Button {
-                    Task { await model.connectAndLoad(prompt: "select_account") }
+                    Task { await model.connectAndLoad(prompt: "select_account consent") }
                 } label: {
                     Label("Thêm tài khoản Google khác", systemImage: "person.crop.circle.badge.plus")
                 }
@@ -398,7 +398,7 @@ struct YouTubeAnalyticsSection: View {
                 Button("Làm mới số liệu") { Task { await model.refresh() } }
                     .disabled(model.isBusy)
                 Button("Kết nối tài khoản Google khác") {
-                    Task { await model.connectAndLoad(prompt: "select_account") }
+                    Task { await model.connectAndLoad(prompt: "select_account consent") }
                 }
                 .disabled(model.isBusy)
                 Button("Ngắt kết nối", role: .destructive) { model.disconnect() }
