@@ -26,6 +26,11 @@ permissions:
   contents: write
   actions: read
 
+# Keep the newest source revision moving through the macOS runner.
+concurrency:
+  group: trollstore-ios-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: macos-15
