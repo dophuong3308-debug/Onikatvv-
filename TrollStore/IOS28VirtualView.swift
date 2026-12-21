@@ -112,7 +112,7 @@ struct IOS28VirtualView: View {
         .navigationTitle("iOS 28 Virtual")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     showingResetConfirmation = true
                 } label: {
@@ -376,7 +376,7 @@ struct IOS28VirtualView: View {
                         Button { calculatorTap(key) } label: {
                             Text(key)
                                 .font(.system(size: 20, weight: .medium))
-                                .foregroundStyle(key == "=" ? .white : .primary)
+                                .foregroundColor(key == "=" ? Color.white : Color.primary)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 48)
                                 .background(key == "=" ? Color.orange : Color.secondary.opacity(0.13), in: Circle())
@@ -421,7 +421,7 @@ struct IOS28VirtualView: View {
             Image(systemName: symbol)
                 .font(.system(size: 42, weight: .light))
                 .foregroundStyle(.secondary)
-            Text(title).font(.title3.semibold())
+            Text(title).font(.title3.weight(.semibold))
             Text(detail)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
