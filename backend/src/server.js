@@ -306,9 +306,10 @@ app.get("/api/cloud/files",auth,(req,res)=>{
 });
 app.post("/api/cloud/upload",auth,upload.single("file"),async(req,res)=>{
  if (!req.file) return res.status(400).json({error:"A file is required"});
- const file=req.file, id=randomUUID(), key=`users/${req.user.id}/${id}`;
+ const file=req.file, id=randomUUID(), key="users/"+req.user.id+"/"+id+".gz";
  const safeName=path.basename(file.originalname).replace(/[\\/\r\n"]/g,"_").slice(0,240) || "upload.bin";
  const reservationId=randomUUID();
+ const compressedPath=path.join(DATA_DIR,"tmp","compressed-"+id+".gz");
  const reserve=db.transaction(()=>{
   const current=db.prepare("SELECT used_bytes FROM users WHERE id=?").get(req.user.id);
   if (!current || current.used_bytes + file.size > QUOTA) throw new Error("QUOTA_EXCEEDED");
@@ -318,16 +319,18 @@ app.post("/api/cloud/upload",auth,upload.single("file"),async(req,res)=>{
  let reserved=false, stored=false;
  try {
   reserve(); reserved=true;
-  const { createReadStream } = await import("node:fs");
-  await s3.send(new PutObjectCommand({Bucket:process.env.S3_BUCKET,Key:key,Body:createReadStream(file.path),ContentLength:file.size,ContentType:file.mimetype || "application/octet-stream",Metadata:{owner:req.user.id,fileid:id}}));
+  const { createReadStream, createWriteStream } = await import("node:fs");
+  await pipeline(createReadStream(file.path),createGzip({level:6}),createWriteStream(compressedPath));
+  const compressedStats=await stat(compressedPath);
+  await s3.send(new PutObjectCommand({Bucket:process.env.S3_BUCKET,Key:key,Body:createReadStream(compressedPath),ContentLength:compressedStats.size,ContentType:"application/gzip",Metadata:{owner:req.user.id,fileid:id,originalsize:String(file.size)}}));
   stored=true;
   db.transaction(()=>{
-   db.prepare("INSERT INTO files(id,user_id,object_key,original_name,mime_type,size_bytes) VALUES(?,?,?,?,?,?)")
-    .run(id,req.user.id,key,safeName,file.mimetype||"application/octet-stream",file.size);
+   db.prepare('INSERT INTO files(id,user_id,object_key,original_name,mime_type,size_bytes,object_bytes,compression) VALUES(?,?,?,?,?,?,?,"gzip")')
+    .run(id,req.user.id,key,safeName,file.mimetype||"application/octet-stream",file.size,compressedStats.size);
    db.prepare("DELETE FROM upload_reservations WHERE id=?").run(reservationId);
   })();
   reserved=false;
-  res.status(201).json({id,name:safeName,sizeBytes:file.size,usedBytes:req.user.used_bytes+file.size,quotaBytes:QUOTA});
+  res.status(201).json({id,name:safeName,sizeBytes:file.size,objectBytes:compressedStats.size,compression:"gzip",usedBytes:req.user.used_bytes+file.size,quotaBytes:QUOTA});
  } catch(e) {
   if(stored) await s3.send(new DeleteObjectCommand({Bucket:process.env.S3_BUCKET,Key:key})).catch(()=>{});
   if(reserved) db.transaction(()=>{
@@ -337,7 +340,10 @@ app.post("/api/cloud/upload",auth,upload.single("file"),async(req,res)=>{
   if(e.message==="QUOTA_EXCEEDED") return res.status(413).json({error:"Storage quota exceeded",quotaBytes:QUOTA});
   console.error("Cloud upload failed",e.message);
   res.status(502).json({error:"Cloud upload failed"});
- } finally { await unlink(file.path).catch(()=>{}); }
+ } finally {
+  await unlink(file.path).catch(()=>{});
+  await unlink(compressedPath).catch(()=>{});
+ }
 });
 app.get("/api/cloud/files/:id/download",auth,async(req,res)=>{
  const row=db.prepare("SELECT * FROM files WHERE id=? AND user_id=?").get(req.params.id,req.user.id);
