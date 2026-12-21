@@ -635,37 +635,80 @@ struct YouTubeWebViewSection: View {
 private struct YouTubeWebViewSheet: View {
     let onMinimize: () -> Void
     let onExit: () -> Void
+    @State private var searchText = ""
+    @State private var isSearchExpanded = false
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             VStack(spacing: 0) {
-                HStack(spacing: 14) {
-                    Text("YouTube")
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                    Spacer()
+                HStack(spacing: 12) {
+                    if isSearchExpanded {
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                            TextField("Tìm kiếm YouTube", text: $searchText)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .submitLabel(.search)
+                                .onSubmit { submitYouTubeSearch() }
+                                .foregroundStyle(.white)
+                            Button {
+                                searchText = ""
+                                isSearchExpanded = false
+                            } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.8))
+                            }
+                            .accessibilityLabel("Đóng tìm kiếm")
+                        }
+                        .padding(.horizontal, 11)
+                        .frame(height: 38)
+                        .background(Color.white.opacity(0.13), in: Capsule())
+                    } else {
+                        HStack(spacing: 6) {
+                            Image(systemName: "play.rectangle.fill")
+                                .font(.system(size: 22, weight: .bold))
+                                .foregroundStyle(.red)
+                            Text("YouTube").font(.headline.weight(.bold)).foregroundStyle(.white)
+                        }
+                        Spacer(minLength: 0)
+                        Button {
+                            YouTubeBrowserSession.shared.openNotifications()
+                        } label: {
+                            Image(systemName: "bell")
+                                .font(.system(size: 21, weight: .medium))
+                                .foregroundStyle(.white)
+                                .frame(width: 38, height: 38)
+                        }
+                        .accessibilityLabel("Thông báo YouTube")
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) { isSearchExpanded = true }
+                        } label: {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 22, weight: .medium))
+                                .foregroundStyle(.white)
+                                .frame(width: 38, height: 38)
+                        }
+                        .accessibilityLabel("Tìm kiếm YouTube")
+                    }
                     Button {
                         UIApplication.shared.open(URL(string: "https://m.youtube.com")!)
                     } label: {
-                        Image(systemName: "safari")
+                        Image(systemName: "safari").font(.system(size: 18)).foregroundStyle(.white)
                     }
                     .accessibilityLabel("Mở YouTube bằng Safari")
                     Button(action: onMinimize) {
-                        Image(systemName: "minus.magnifyingglass")
+                        Image(systemName: "minus.magnifyingglass").font(.system(size: 18)).foregroundStyle(.white)
                     }
                     .accessibilityLabel("Thu nhỏ YouTube")
                     Button(role: .destructive, action: onExit) {
-                        Image(systemName: "xmark")
+                        Image(systemName: "xmark").font(.system(size: 18, weight: .semibold))
                     }
                     .accessibilityLabel("Thoát hẳn YouTube")
                 }
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 14)
                 .padding(.top, 8)
                 .padding(.bottom, 10)
-                .background(.black)
+                .background(Color.black)
 
                 YouTubeEmbeddedBrowser(session: .shared)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -673,6 +716,13 @@ private struct YouTubeWebViewSheet: View {
             }
         }
         .statusBarHidden(false)
+    }
+
+    private func submitYouTubeSearch() {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return }
+        YouTubeBrowserSession.shared.search(query)
+        isSearchExpanded = false
     }
 }
 
@@ -698,6 +748,17 @@ private final class YouTubeBrowserSession: ObservableObject {
         if webView.url == nil || webView.url?.absoluteString == "about:blank" {
             webView.load(URLRequest(url: URL(string: "https://m.youtube.com")!))
         }
+    }
+
+    func openNotifications() {
+        webView.load(URLRequest(url: URL(string: "https://m.youtube.com/feed/notifications")!))
+    }
+
+    func search(_ query: String) {
+        guard var components = URLComponents(string: "https://m.youtube.com/results") else { return }
+        components.queryItems = [URLQueryItem(name: "search_query", value: query)]
+        guard let url = components.url else { return }
+        webView.load(URLRequest(url: url))
     }
 
     func close() {
