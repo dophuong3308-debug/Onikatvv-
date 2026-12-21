@@ -218,7 +218,8 @@ final class YouTubeAnalyticsModel: NSObject, ObservableObject, ASWebAuthenticati
         let accessToken = try await refreshAccessToken(refreshToken)
         var channelRequest = URLRequest(url: URL(string: "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true")!)
         channelRequest.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        let (channelData, _) = try await URLSession.shared.data(for: channelRequest)
+        let (channelData, channelResponse) = try await URLSession.shared.data(for: channelRequest)
+        guard (channelResponse as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) == true else { throw YouTubeError.apiRequestFailed }
         let channelJSON = try JSONSerialization.jsonObject(with: channelData) as? [String: Any]
         let items = channelJSON?["items"] as? [[String: Any]]
         channelName = (items?.first?["snippet"] as? [String: Any])?["title"] as? String
@@ -236,7 +237,8 @@ final class YouTubeAnalyticsModel: NSObject, ObservableObject, ASWebAuthenticati
         ]
         var analyticsRequest = URLRequest(url: query.url!)
         analyticsRequest.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        let (analyticsData, _) = try await URLSession.shared.data(for: analyticsRequest)
+        let (analyticsData, analyticsResponse) = try await URLSession.shared.data(for: analyticsRequest)
+        guard (analyticsResponse as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) == true else { throw YouTubeError.apiRequestFailed }
         let analyticsJSON = try JSONSerialization.jsonObject(with: analyticsData) as? [String: Any]
         if let rows = analyticsJSON?["rows"] as? [[Any]], let first = rows.first, let value = first.first as? NSNumber {
             estimatedRevenueUSD = value.doubleValue
@@ -279,7 +281,7 @@ final class YouTubeAnalyticsModel: NSObject, ObservableObject, ASWebAuthenticati
 }
 
 private enum YouTubeError: LocalizedError {
-    case invalidURL, missingCallback, cannotStartLogin, invalidCallback, noRefreshToken, tokenRefreshFailed
+    case invalidURL, missingCallback, cannotStartLogin, invalidCallback, noRefreshToken, tokenRefreshFailed, apiRequestFailed
     var errorDescription: String? {
         switch self {
         case .invalidURL: return "Địa chỉ đăng nhập không hợp lệ."
@@ -288,6 +290,7 @@ private enum YouTubeError: LocalizedError {
         case .invalidCallback: return "Phản hồi OAuth không hợp lệ."
         case .noRefreshToken: return "Google không cấp refresh token. Hãy thử thu hồi quyền ứng dụng và đăng nhập lại."
         case .tokenRefreshFailed: return "Không thể làm mới phiên đăng nhập Google."
+        case .apiRequestFailed: return "Google không cho phép truy cập số liệu. Hãy kiểm tra quyền YouTube Analytics và trạng thái kênh."
         }
     }
 }
@@ -335,7 +338,7 @@ struct YouTubeAnalyticsSection: View {
 
     var body: some View {
         Section("YouTube • Doanh thu") {
-            Label("Kết nối an toàn qua Google OAuth", systemImage: "youtube")
+            Label("Kết nối an toàn qua Google OAuth", systemImage: "play.rectangle.fill")
                 .font(.subheadline.weight(.semibold))
             if let channelName = model.channelName {
                 Text("Kênh: \(channelName)")
@@ -365,5 +368,6 @@ struct YouTubeAnalyticsSection: View {
             Text("Cần tạo Google OAuth Client ID loại iOS, bật YouTube Data API và YouTube Analytics API, rồi thay ID/URL Scheme placeholder trong project. Chỉ tài khoản có quyền truy cập Analytics mới xem được số liệu.")
                 .font(.caption2).foregroundStyle(.secondary)
         }
+        .task { await model.refresh() }
     }
 }
