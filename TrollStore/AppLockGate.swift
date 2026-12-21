@@ -18,14 +18,22 @@ struct AppLockGate: ViewModifier {
                 }
             }
             .onAppear {
-                if appLockEnabled { isLocked = true }
+                if appLockEnabled {
+                    isLocked = true
+                    DispatchQueue.main.async { unlock() }
+                }
             }
             .onChange(of: appLockEnabled) { enabled in
                 isLocked = enabled
+                if enabled {
+                    DispatchQueue.main.async { unlock() }
+                }
             }
             .onChange(of: scenePhase) { phase in
                 if phase == .background && appLockEnabled {
                     isLocked = true
+                } else if phase == .active && appLockEnabled && isLocked {
+                    unlock()
                 }
             }
     }
