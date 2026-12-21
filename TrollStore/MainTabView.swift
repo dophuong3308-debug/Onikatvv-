@@ -12,6 +12,7 @@ private enum StoreTab: String, CaseIterable {
     case cloud = "Cloud"
     case project = "Project"
     case virtual = "iOS 28 Ảo"
+    case tiktok = "TikTok"
 
     var symbol: String {
         switch self {
@@ -21,6 +22,7 @@ private enum StoreTab: String, CaseIterable {
         case .cloud: return "cloud"
         case .project: return "hammer"
         case .virtual: return "iphone.gen3"
+        case .tiktok: return "play.rectangle.fill"
         }
     }
 }
@@ -119,6 +121,11 @@ struct MainTabView: View {
                     }
                     .tabItem { Label(StoreTab.virtual.rawValue, systemImage: StoreTab.virtual.symbol) }
                     .tag(StoreTab.virtual)
+                    NavigationStack {
+                        TikTokView()
+                    }
+                    .tabItem { Label(StoreTab.tiktok.rawValue, systemImage: StoreTab.tiktok.symbol) }
+                    .tag(StoreTab.tiktok)
                 }
                 .tint(.cyan)
                 .toolbarBackground(.visible, for: .tabBar)
