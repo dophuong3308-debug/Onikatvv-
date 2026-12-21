@@ -1372,7 +1372,7 @@ private struct ProjectView: View {
                 Section("Dự án") {
                     LabeledContent("Tên", value: "Troll Store VIP All-in-One")
                     LabeledContent("Phiên bản", value: "1.6.7")
-                    LabeledContent("Build", value: "107")
+                    LabeledContent("Build", value: "108")
                     LabeledContent("Nền tảng", value: "iOS 16 trở lên")
                     LabeledContent("Gói", value: "IPA · TIPA · TAR · ZIP")
                 }
