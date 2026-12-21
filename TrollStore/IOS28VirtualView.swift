@@ -99,7 +99,7 @@ struct IOS28VirtualView: View {
                                 .transition(.opacity)
                         }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, minHeight: 0)
+                    .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                     bottomDock
                 }
                 .padding(.horizontal, 8)
