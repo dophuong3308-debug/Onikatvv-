@@ -8,14 +8,16 @@ struct AppVaultItem: Identifiable, Codable, Equatable {
     var launchURL: String
     var symbol: String
     var userData: String
+    var appStoreURL: String?
 
-    init(id: UUID = UUID(), name: String, bundleIdentifier: String = "", launchURL: String = "", symbol: String = "app.fill", userData: String = "") {
+    init(id: UUID = UUID(), name: String, bundleIdentifier: String = "", launchURL: String = "", symbol: String = "app.fill", userData: String = "", appStoreURL: String? = nil) {
         self.id = id
         self.name = name
         self.bundleIdentifier = bundleIdentifier
         self.launchURL = launchURL
         self.symbol = symbol
         self.userData = userData
+        self.appStoreURL = appStoreURL
     }
 }
 
@@ -41,12 +43,13 @@ final class AppVaultStore: ObservableObject {
         items = decoded
     }
 
-    func add(name: String, bundleIdentifier: String, launchURL: String) {
+    func add(name: String, bundleIdentifier: String, launchURL: String, appStoreURL: String = "") {
         let cleanedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanedName.isEmpty else { return }
         items.append(AppVaultItem(name: cleanedName,
                                   bundleIdentifier: bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines),
-                                  launchURL: launchURL.trimmingCharacters(in: .whitespacesAndNewlines)))
+                                  launchURL: launchURL.trimmingCharacters(in: .whitespacesAndNewlines),
+                                  appStoreURL: appStoreURL.trimmingCharacters(in: .whitespacesAndNewlines)))
         save()
     }
 
@@ -78,7 +81,8 @@ struct AddVaultAppSheet: View {
     @State private var name = ""
     @State private var bundleID = ""
     @State private var launchURL = ""
-    let onAdd: (String, String, String) -> Void
+    @State private var appStoreURL = ""
+    let onAdd: (String, String, String, String) -> Void
 
     var body: some View {
         NavigationStack {
@@ -89,6 +93,10 @@ struct AddVaultAppSheet: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     TextField("URL scheme để mở app (không bắt buộc)", text: $launchURL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    TextField("Link App Store (https://apps.apple.com/...)", text: $appStoreURL)
+                        .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
@@ -106,7 +114,7 @@ struct AddVaultAppSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Lưu") {
-                        onAdd(name, bundleID, launchURL)
+                        onAdd(name, bundleID, launchURL, appStoreURL)
                         dismiss()
                     }
                     .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -147,6 +155,15 @@ struct VaultAppDataSheet: View {
                         onLaunch(app.launchURL)
                     } label: {
                         Label("Mở ứng dụng bằng URL scheme", systemImage: "arrow.up.forward.app")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                if let appStoreURL = app.appStoreURL, !appStoreURL.isEmpty {
+                    Button {
+                        onLaunch(appStoreURL)
+                    } label: {
+                        Label("Mở trang ứng dụng trên App Store", systemImage: "app.store")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
