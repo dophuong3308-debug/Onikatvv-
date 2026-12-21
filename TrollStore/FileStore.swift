@@ -28,6 +28,8 @@ final class FileStore: ObservableObject {
 
     func importFiles(_ urls: [URL]) throws {
         let destinationDirectory = try libraryDirectory()
+        // Refresh even if a later item in a multi-file import fails.
+        defer { reload() }
         for source in urls {
             let hasAccess = source.startAccessingSecurityScopedResource()
             defer {
@@ -37,7 +39,6 @@ final class FileStore: ObservableObject {
             let destination = uniqueDestination(for: source, in: destinationDirectory)
             try fileManager.copyItem(at: source, to: destination)
         }
-        reload()
     }
 
 
