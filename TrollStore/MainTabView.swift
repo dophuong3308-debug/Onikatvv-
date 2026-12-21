@@ -1,4 +1,7 @@
 import SwiftUI
+import PhotosUI
+import WebKit
+import UIKit
 import UniformTypeIdentifiers
 
 private enum StoreTab: String, CaseIterable {
@@ -254,7 +257,14 @@ private struct LibraryView: View {
     @StateObject private var store = FileStore()
     @State private var showingImporter = false
     @State private var searchText = ""
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var showingImageSearch = false
+    @State private var imageSearchQuery = ""
     @State private var errorMessage: String?
+
+    private var imageFiles: [URL] {
+        store.files.filter { ["jpg", "jpeg", "png", "heic", "gif", "webp", "tiff", "bmp"].contains($0.pathExtension.lowercased()) }
+    }
     @AppStorage("SigningServerEnabled") private var signingServerEnabled = true
     @AppStorage("SigningGitHubEnabled") private var signingGitHubEnabled = true
     @AppStorage("PreferredSigningProvider") private var preferredSigningProvider = "github"
@@ -346,6 +356,40 @@ private struct LibraryView: View {
                     }
                 }
 
+                Section("Ảnh trong thư viện") {
+                    if imageFiles.isEmpty {
+                        Text("Chưa có ảnh. Bạn có thể thêm ảnh từ Photos hoặc tìm ảnh trên Google.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 12)], spacing: 12) {
+                            ForEach(imageFiles, id: \.absoluteString) { url in
+                                VStack(alignment: .leading, spacing: 5) {
+                                    if let image = UIImage(contentsOfFile: url.path) {
+                                        Image(uiImage: image)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(height: 92)
+                                            .frame(maxWidth: .infinity)
+                                            .clipped()
+                                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    } else {
+                                        RoundedRectangle(cornerRadius: 10)
+                                            .fill(.secondary.opacity(0.12))
+                                            .frame(height: 92)
+                                            .overlay(Image(systemName: "photo").font(.title2))
+                                    }
+                                    Text(url.lastPathComponent)
+                                        .font(.caption2).lineLimit(1)
+                                    ShareLink(item: url) {
+                                        Label("Chia sẻ", systemImage: "square.and.arrow.up")
+                                            .font(.caption2)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Section("Tệp đã nhập") {
                     if visibleFiles.isEmpty {
                         EmptyStateView(
@@ -393,9 +437,34 @@ private struct LibraryView: View {
             }
             .searchable(text: $searchText, prompt: "Tìm tên tệp")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    PhotosPicker(selection: $selectedPhoto, matching: .images, photoLibrary: .shared()) {
+                        Image(systemName: "photo.badge.plus")
+                    }
+                    .accessibilityLabel("Thêm ảnh từ Photos")
+                    Button { showingImageSearch = true } label: { Image(systemName: "magnifyingglass") }
+                        .accessibilityLabel("Tìm ảnh trên Google")
                     Button { showingImporter = true } label: { Image(systemName: "plus") }
                         .accessibilityLabel("Nhập tệp")
+                }
+            }
+            .sheet(isPresented: $showingImageSearch) {
+                ImageSearchSheet(query: $imageSearchQuery)
+            }
+            .onChange(of: selectedPhoto) { item in
+                guard let item else { return }
+                Task {
+                    do {
+                        guard let data = try await item.loadTransferable(type: Data.self) else {
+                            throw NSError(domain: "TrollStoreLibrary", code: 2, userInfo: [NSLocalizedDescriptionKey: "Không đọc được ảnh đã chọn."])
+                        }
+                        let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+                        _ = try store.saveImage(data: data, preferredName: "Photo-\(UUID().uuidString).\(ext)")
+                        selectedPhoto = nil
+                    } catch {
+                        errorMessage = error.localizedDescription
+                        selectedPhoto = nil
+                    }
                 }
             }
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: allowedTypes, allowsMultipleSelection: true) { result in
@@ -708,7 +777,6 @@ private struct AdminView: View {
 private struct CloudView: View {
     @AppStorage("CloudAddress") private var cloudAddress = ""
     @EnvironmentObject private var api: RemoteAPI
-    @Environment(\.openURL) private var openURL
     @State private var email = ""
     @State private var password = ""
     @State private var createAccount = false
@@ -924,9 +992,13 @@ private struct CloudView: View {
 
     @MainActor
     private func download(_ file: CloudFile) async {
+        isBusy = true
+        defer { isBusy = false }
         do {
-            let url = try await api.downloadURL(base: cloudAddress, fileID: file.id)
-            openURL(url)
+            let localURL = try await api.downloadFile(
+                base: cloudAddress, fileID: file.id, fileName: file.originalName
+            )
+            status = "Đã tải \(localURL.lastPathComponent) vào Thư viện."
         } catch {
             status = error.localizedDescription
         }
@@ -945,10 +1017,81 @@ private struct CloudView: View {
     }
 }
 
+private struct ImageSearchSheet: View {
+    @Binding var query: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var submittedQuery = ""
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 10) {
+                HStack {
+                    TextField("Tìm ảnh trên Google...", text: $query)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .onSubmit { submittedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    Button("Tìm") {
+                        submittedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                    .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .textFieldStyle(.roundedBorder)
+                .padding(.horizontal)
+
+                if submittedQuery.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 34))
+                            .foregroundStyle(.secondary)
+                        Text("Tìm kiếm hình ảnh").font(.headline)
+                        Text("Nhập từ khóa để tìm ảnh trên Google ngay trong ứng dụng.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding()
+                } else {
+                    GoogleImageSearchWebView(query: submittedQuery)
+                }
+            }
+            .padding(.top, 10)
+            .navigationTitle("Tìm ảnh")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Đóng") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+private struct GoogleImageSearchWebView: UIViewRepresentable {
+    let query: String
+
+    func makeUIView(context: Context) -> WKWebView {
+        let view = WKWebView()
+        view.allowsBackForwardNavigationGestures = true
+        return view
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        guard var components = URLComponents(string: "https://www.google.com/search") else { return }
+        components.queryItems = [
+            URLQueryItem(name: "tbm", value: "isch"),
+            URLQueryItem(name: "q", value: query)
+        ]
+        guard let url = components.url, webView.url != url else { return }
+        webView.load(URLRequest(url: url))
+    }
+}
+
 private struct ProjectView: View {
     var body: some View {
         NavigationStack {
             List {
+                FaceIDSettingsSection()
                 Section("Dự án") {
                     LabeledContent("Tên", value: "Troll Store VIP All-in-One")
                     LabeledContent("Nền tảng", value: "iOS 16 trở lên")

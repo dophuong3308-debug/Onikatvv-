@@ -46,6 +46,14 @@ test("auth, admin authorization, quota metadata and health endpoints", async (t)
   }
   assert.equal(healthy, true, "API should start and answer health checks");
 
+  for (const email of ["not-an-email", "user name@example.test", "user@example test", "user@@example.test"]) {
+    const invalidEmail = await fetch(base + "/api/auth/register", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, password: "A-long-user-password-2026!" })
+    });
+    assert.equal(invalidEmail.status, 400, `Invalid email should be rejected: ${email}`);
+  }
+
   const registered = await fetch(base + "/api/auth/register", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ email: "user@example.test", password: "A-long-user-password-2026!" })

@@ -14,6 +14,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.dophuong3308.trollstore.vip
         PRODUCT_NAME: "Troll Store"
         INFOPLIST_KEY_CFBundleDisplayName: "Troll Store ( VIP PRO IPA , TIPA , TAR OR ZIP )"
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Face ID được dùng để mở khóa ứng dụng TrollStore VIP."
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES

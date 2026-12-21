@@ -40,6 +40,23 @@ final class FileStore: ObservableObject {
         reload()
     }
 
+
+    func saveImage(data: Data, preferredName: String) throws -> URL {
+        guard !data.isEmpty else {
+            throw NSError(domain: "TrollStoreLibrary", code: 1, userInfo: [NSLocalizedDescriptionKey: "Ảnh trống hoặc không đọc được."])
+        }
+        let directory = try libraryDirectory()
+        let cleaned = URL(fileURLWithPath: preferredName).lastPathComponent
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: ":", with: "_")
+        let name = cleaned.isEmpty ? "Image-\(UUID().uuidString).jpg" : cleaned
+        let source = directory.appendingPathComponent(name)
+        let destination = uniqueDestination(for: source, in: directory)
+        try data.write(to: destination, options: .atomic)
+        reload()
+        return destination
+    }
+
     func remove(_ url: URL) {
         do {
             try fileManager.removeItem(at: url)

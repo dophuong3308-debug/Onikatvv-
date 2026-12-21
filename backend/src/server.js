@@ -152,7 +152,7 @@ async function socialAccount({ provider, subject, email, emailVerified }) {
   throw error;
  }
  const normalizedEmail = email.trim().toLowerCase();
- if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 254) {
+ if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 254) {
   const error = new Error("Provider returned an invalid email address.");
   error.status = 400;
   throw error;

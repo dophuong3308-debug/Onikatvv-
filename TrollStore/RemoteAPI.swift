@@ -125,6 +125,27 @@ final class RemoteAPI: ObservableObject {
         return response
     }
 
+    /// Exchanges a provider-issued Google or Apple identity token for the app's API session.
+    /// The backend verifies the token signature, issuer, audience, and verified email.
+    func signInWithProvider(base: String, provider: String, idToken: String) async throws -> AuthResponse {
+        guard provider == "google" || provider == "apple" else {
+            throw NSError(domain: "TrollStoreAPI", code: 4, userInfo: [NSLocalizedDescriptionKey: "Nhà cung cấp đăng nhập không được hỗ trợ."])
+        }
+        guard !idToken.isEmpty, idToken.count <= 10000 else {
+            throw NSError(domain: "TrollStoreAPI", code: 5, userInfo: [NSLocalizedDescriptionKey: "Mã xác thực nhà cung cấp không hợp lệ."])
+        }
+        let response: AuthResponse = try await send(
+            base: base,
+            path: "/api/auth/\(provider)",
+            method: "POST",
+            body: try JSONSerialization.data(withJSONObject: ["idToken": idToken]),
+            authenticated: false
+        )
+        try TokenVault.save(response.token)
+        isAuthenticated = true
+        return response
+    }
+
     func logout() {
         TokenVault.clear()
         isAuthenticated = false
@@ -191,12 +212,40 @@ final class RemoteAPI: ObservableObject {
         }
     }
 
-    func downloadURL(base: String, fileID: String) async throws -> URL {
+    func downloadFile(base: String, fileID: String, fileName: String) async throws -> URL {
         struct DownloadResponse: Decodable { let url: URL }
         let response: DownloadResponse = try await send(
             base: base, path: "/api/cloud/files/\(fileID)/download", method: "GET", body: nil
         )
-        return response.url
+        guard response.url.scheme?.lowercased() == "https" else {
+            throw NSError(domain: "TrollStoreAPI", code: 6, userInfo: [NSLocalizedDescriptionKey: "Đường dẫn tải xuống không an toàn."])
+        }
+
+        let (temporaryURL, downloadResponse) = try await session.download(from: response.url)
+        try validate(downloadResponse)
+        let documents = try FileManager.default.url(
+            for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+        )
+        let library = documents.appendingPathComponent("TrollStoreLibrary", isDirectory: true)
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+
+        let safeName = URL(fileURLWithPath: fileName).lastPathComponent
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: ":", with: "_")
+        let baseName = safeName.isEmpty ? "cloud-download" : safeName
+        var destination = library.appendingPathComponent(baseName)
+        if FileManager.default.fileExists(atPath: destination.path) {
+            let name = destination.deletingPathExtension().lastPathComponent
+            let ext = destination.pathExtension
+            var index = 2
+            repeat {
+                let candidate = ext.isEmpty ? "\(name) (\(index))" : "\(name) (\(index)).\(ext)"
+                destination = library.appendingPathComponent(candidate)
+                index += 1
+            } while FileManager.default.fileExists(atPath: destination.path)
+        }
+        try FileManager.default.moveItem(at: temporaryURL, to: destination)
+        return destination
     }
 
     func deleteFile(base: String, fileID: String) async throws {
