@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import WebKit
+import UIKit
 import UniformTypeIdentifiers
 
 private enum StoreTab: String, CaseIterable {
@@ -1039,7 +1040,17 @@ private struct ImageSearchSheet: View {
                 .padding(.horizontal)
 
                 if submittedQuery.isEmpty {
-                    ContentUnavailableView("Tìm kiếm hình ảnh", systemImage: "magnifyingglass", description: Text("Nhập từ khóa để tìm ảnh trên Google ngay trong ứng dụng."))
+                    VStack(spacing: 12) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 34))
+                            .foregroundStyle(.secondary)
+                        Text("Tìm kiếm hình ảnh").font(.headline)
+                        Text("Nhập từ khóa để tìm ảnh trên Google ngay trong ứng dụng.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding()
                 } else {
                     GoogleImageSearchWebView(query: submittedQuery)
                 }
