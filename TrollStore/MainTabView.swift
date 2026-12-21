@@ -262,6 +262,10 @@ private struct NeonWelcomeRow: View {
 
 private struct LibraryView: View {
     @StateObject private var store = FileStore()
+    @StateObject private var appVault = AppVaultStore()
+    @State private var showingAddVaultApp = false
+    @State private var selectedVaultApp: AppVaultItem?
+    @State private var appVaultError: String?
     @State private var showingImporter = false
     @State private var showingPasswordReset = false
     @State private var searchText = ""
@@ -295,6 +299,72 @@ private struct LibraryView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    HStack {
+                        Label("Ứng dụng đã lưu", systemImage: "square.stack.3d.up.fill")
+                        Spacer()
+                        Text("\(appVault.items.count)")
+                            .fontWeight(.semibold)
+                            .monospacedDigit()
+                        Button {
+                            showingAddVaultApp = true
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.title3)
+                        }
+                        .accessibilityLabel("Thêm ứng dụng vào Thư viện")
+                    }
+                    if appVault.items.isEmpty {
+                        Text("Thêm ứng dụng vào kho riêng. Mục đã lưu và dữ liệu của nó không bị xóa khi bạn xóa biểu tượng khỏi Màn hình chính iPhone.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(appVault.items) { app in
+                            HStack(spacing: 12) {
+                                Image(systemName: app.symbol)
+                                    .font(.title2)
+                                    .foregroundStyle(.cyan)
+                                    .frame(width: 42, height: 42)
+                                    .background(Color.cyan.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(app.name).font(.subheadline.weight(.semibold))
+                                    Text(app.bundleIdentifier.isEmpty ? "Ứng dụng đã lưu trong Thư viện" : app.bundleIdentifier)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 4)
+                                Button {
+                                    selectedVaultApp = app
+                                } label: {
+                                    Image(systemName: "arrow.up.forward.app")
+                                        .font(.subheadline.weight(.semibold))
+                                }
+                                .accessibilityLabel("Mở dữ liệu ứng dụng \(app.name)")
+                            }
+                            .contentShape(Rectangle())
+                            .onTapGesture { selectedVaultApp = app }
+                            .contextMenu {
+                                Button {
+                                    selectedVaultApp = app
+                                } label: {
+                                    Label("Mở dữ liệu", systemImage: "folder")
+                                }
+                                Button(role: .destructive) {
+                                    appVault.remove(app.id)
+                                } label: {
+                                    Label("Xóa khỏi Thư viện", systemImage: "trash")
+                                }
+                            }
+                        }
+                    }
+                    Text("Nhấn giữ một ứng dụng trong Thư viện để xóa. Đây là kho ứng dụng/dữ liệu độc lập; iOS không cho phép ứng dụng này tự lấy hoặc chạy mọi app đã cài trên Màn hình chính.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("Kho ứng dụng riêng")
+                }
+
                 Section("Cấu hình ký IPA") {
                     Toggle(isOn: $signingServerEnabled) {
                         Label("A. Máy chủ ký riêng", systemImage: "server.rack")
@@ -468,6 +538,29 @@ private struct LibraryView: View {
                 }
             }
             .navigationTitle("Thư viện")
+            .sheet(isPresented: $showingAddVaultApp) {
+                AddVaultAppSheet { name, bundleID, launchURL in
+                    appVault.add(name: name, bundleIdentifier: bundleID, launchURL: launchURL)
+                }
+            }
+            .sheet(item: $selectedVaultApp) { app in
+                VaultAppDataSheet(
+                    app: app,
+                    onSave: { updated in appVault.update(updated) },
+                    onLaunch: { urlString in
+                        guard let url = URL(string: urlString), !urlString.isEmpty else { return }
+                        UIApplication.shared.open(url)
+                    }
+                )
+            }
+            .alert("Không thể lưu ứng dụng", isPresented: Binding(
+                get: { appVaultError != nil },
+                set: { if !$0 { appVaultError = nil } }
+            )) {
+                Button("Đóng", role: .cancel) { appVaultError = nil }
+            } message: {
+                Text(appVaultError ?? "Đã xảy ra lỗi.")
+            }
             .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
                 store.reload()
             }
