@@ -55,16 +55,18 @@ final class VideoPlaybackModel: ObservableObject {
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
             queue: .main
         ) { [weak self] time in
-            guard let self else { return }
             let seconds = CMTimeGetSeconds(time)
-            if seconds.isFinite && seconds >= 0 {
-                self.currentTime = seconds
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if seconds.isFinite && seconds >= 0 {
+                    self.currentTime = seconds
+                }
+                let total = CMTimeGetSeconds(self.player.currentItem?.duration ?? .invalid)
+                if total.isFinite && total > 0 {
+                    self.duration = total
+                }
+                self.isPlaying = self.player.timeControlStatus == .playing
             }
-            let total = CMTimeGetSeconds(self.player.currentItem?.duration ?? .invalid)
-            if total.isFinite && total > 0 {
-                self.duration = total
-            }
-            self.isPlaying = self.player.timeControlStatus == .playing
         }
     }
 
