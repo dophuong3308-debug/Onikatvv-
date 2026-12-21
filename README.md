@@ -5,6 +5,7 @@ SwiftUI iOS 16+ app generated with XcodeGen. Five tabs: Thư viện, BETA, VIP A
 ## Implemented in the source
 
 - **Thư viện:** local import, list, search, share and delete for IPA/TIPA/ZIP/TAR/GZ files.
+- **Video playback:** saved videos play with audio, elapsed/total time, a seek bar, 10-second rewind/forward, play/pause and mute controls.
 - **VIP Admin:** server-authenticated admin login, overview metrics and one-time VIP license issuance with configurable expiry.
 - **BETA:** free forever, with no sign-in, activation code, subscription, or expiry.
 - **VIP Admin:** remains protected by server-side administrator authentication; this is separate from normal BETA and Cloud use.
@@ -39,8 +40,8 @@ See [backend/README.md](backend/README.md) for API routes and deployment details
 
 ## Public downloads
 
-- **Android APK:** Android source and build workflow are present, but the latest Android build has not passed validation. No verified public APK download is available yet. Android requires a native APK; an iOS IPA cannot be installed or converted by renaming.
-- **iOS IPA (unsigned):** [Open the latest iOS release](https://github.com/dophuong3308-debug/Onikatvv-/releases/latest) — sign with a valid certificate and provisioning profile before installation.
+- **iOS IPA (unsigned):** [Download the latest public iOS release](https://github.com/dophuong3308-debug/Onikatvv-/releases/latest) — sign with a valid certificate and provisioning profile before installation.
+- **Android APK:** Android source and build workflow are present, but no verified current Android release is available from this iOS build. Check the [public releases page](https://github.com/dophuong3308-debug/Onikatvv-/releases) for separately published Android packages.
 
 ## Build and download
 
@@ -74,9 +75,8 @@ Backend CI checks JavaScript syntax and exercises health, registration/login, ad
 
 A live Cloud deployment still requires an actual API host and S3 bucket. A signed IPA still requires valid Apple signing assets. Real S3 transfer and on-device installation must be tested against the configured provider/device; they are not claimed as completed by source-code CI alone.
 
-
 ## Thư viện đa phương tiện và YouTube
 
-- Thư viện hỗ trợ chọn và lưu nhiều ảnh/video từ Photos; video có thể phát trong ứng dụng.
+- Thư viện hỗ trợ chọn và lưu nhiều ảnh/video từ Photos; video có thể phát trong ứng dụng với âm thanh, thanh tua, hiển thị thời lượng, tua lùi/tiến 10 giây, phát/tạm dừng và tắt/bật tiếng.
 - Có thể nhập nhiều tệp âm thanh từ Files để phát nhạc cục bộ.
 - YouTube Analytics dùng Google OAuth và yêu cầu cấu hình iOS Client ID trước khi đăng nhập. Xem [hướng dẫn cấu hình](docs/YOUTUBE_ANALYTICS_SETUP.md).
