@@ -638,6 +638,7 @@ private struct YouTubeWebViewSheet: View {
     @State private var searchText = ""
     @State private var isSearchExpanded = false
     @State private var showingQualitySettings = false
+    @State private var showingWebEditor = false
 
     var body: some View {
         ZStack {
@@ -714,6 +715,15 @@ private struct YouTubeWebViewSheet: View {
                                 .frame(width: 38, height: 38)
                         }
                         .accessibilityLabel("Cài đặt chất lượng video")
+                        Button {
+                            showingWebEditor = true
+                        } label: {
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.system(size: 20, weight: .medium))
+                                .foregroundStyle(.white)
+                                .frame(width: 38, height: 38)
+                        }
+                        .accessibilityLabel("Chỉnh sửa Web ảo YouTube")
                     }
                     Button {
                         UIApplication.shared.open(URL(string: "https://m.youtube.com")!)
@@ -756,6 +766,15 @@ private struct YouTubeWebViewSheet: View {
         .sheet(isPresented: $showingQualitySettings) {
             YouTubeQualitySettingsSheet { quality in
                 YouTubeBrowserSession.shared.applyQuality(quality)
+            }
+        }
+        .sheet(isPresented: $showingWebEditor) {
+            YouTubeWebEditorSheet { html, css, javascript in
+                YouTubeBrowserSession.shared.applyCustomization(
+                    html: html,
+                    css: css,
+                    javascript: javascript
+                )
             }
         }
         .statusBarHidden(false)
@@ -900,6 +919,37 @@ private final class YouTubeBrowserSession: ObservableObject {
         webView.evaluateJavaScript(script, completionHandler: nil)
     }
 
+
+    /// Applies user-authored HTML/CSS/JavaScript to the current page without
+    /// replacing or copying YouTube's proprietary application code.
+    func applyCustomization(html: String, css: String, javascript: String) {
+        func jsString(_ value: String) -> String {
+            let data = (try? JSONSerialization.data(withJSONObject: [value], options: [.fragmentsAllowed])) ?? Data("[]".utf8)
+            let array = String(data: data, encoding: .utf8) ?? "[\"\"]"
+            return String(array.dropFirst().dropLast())
+        }
+        let htmlValue = jsString(html)
+        let cssValue = jsString(css)
+        let jsValue = jsString(javascript)
+        let script = """
+        (function() {
+          const old = document.getElementById('tsv-user-web-content');
+          if (old) old.remove();
+          const styleID = 'tsv-user-web-style';
+          let style = document.getElementById(styleID);
+          if (!style) { style = document.createElement('style'); style.id = styleID; document.head.appendChild(style); }
+          style.textContent = \(cssValue);
+          const wrapper = document.createElement('div');
+          wrapper.id = 'tsv-user-web-content';
+          wrapper.innerHTML = \(htmlValue);
+          (document.body || document.documentElement).prepend(wrapper);
+          try { (new Function(\(jsValue)))(); } catch (error) { console.error('Web editor:', error); }
+          return 'customization-applied';
+        })();
+        """
+        webView.evaluateJavaScript(script, completionHandler: nil)
+    }
+
     func close() {
         webView.stopLoading()
         webView.load(URLRequest(url: URL(string: "about:blank")!))
@@ -942,3 +992,102 @@ private struct YouTubeQualitySettingsSheet: View {
         ("240p", "240p"),
         ("144p", "144p")
     ]
+    
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Độ phân giải") {
+                    ForEach(qualities, id: \.0) { item in
+                        Button {
+                            preferredQuality = item.0
+                            onApply(item.0)
+                            dismiss()
+                        } label: {
+                            HStack {
+                                Text(item.1)
+                                Spacer()
+                                if preferredQuality == item.0 {
+                                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                                }
+                            }
+                        }
+                        .foregroundStyle(.primary)
+                    }
+                }
+                Section("Tốc độ khung hình") {
+                    Picker("FPS ưu tiên", selection: $preferredFPS) {
+                        ForEach(frameRates, id: \.0) { rate in
+                            Text(rate.1).tag(rate.0)
+                        }
+                    }
+                    Text("FPS thực tế phụ thuộc video gốc, thiết bị, mạng và trình phát YouTube. Cài đặt này không thể ép video 30 FPS thành 60 hoặc 120 FPS.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Chất lượng YouTube")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Xong") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+private struct YouTubeWebEditorSheet: View {
+    let onApply: (String, String, String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("youtube.webEditor.html") private var html = "<div class=\"my-youtube-banner\">Không gian tùy chỉnh của tôi</div>"
+    @AppStorage("youtube.webEditor.css") private var css = ".my-youtube-banner { padding: 12px; margin: 10px; border-radius: 14px; background: #202020; color: white; font-weight: 600; }"
+    @AppStorage("youtube.webEditor.javascript") private var javascript = "// JavaScript tùy chỉnh chạy trong trang YouTube hiện tại.\nconsole.log('YouTube Web Editor 21.50.4');"
+    @State private var selectedTab = "HTML"
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                Picker("Ngôn ngữ", selection: $selectedTab) {
+                    Text("HTML").tag("HTML")
+                    Text("CSS").tag("CSS")
+                    Text("JavaScript").tag("JavaScript")
+                }
+                .pickerStyle(.segmented)
+                Group {
+                    if selectedTab == "HTML" {
+                        TextEditor(text: $html)
+                    } else if selectedTab == "CSS" {
+                        TextEditor(text: $css)
+                    } else {
+                        TextEditor(text: $javascript)
+                    }
+                }
+                .font(.system(.footnote, design: .monospaced))
+                .padding(8)
+                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                HStack {
+                    Label("Đã lưu tự động trên thiết bị", systemImage: "checkmark.icloud")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Áp dụng vào Web") {
+                        onApply(html, css, javascript)
+                        dismiss()
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                Text("HTML được thêm vào một vùng tùy chỉnh riêng; CSS và JavaScript được áp dụng trong trang đang mở. Đây không phải mã nguồn nội bộ của YouTube. Sau khi tải lại trang, có thể cần áp dụng lại.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+            .navigationTitle("Trình chỉnh sửa Web ảo")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Đóng") { dismiss() }
+                }
+            }
+        }
+    }
+}
