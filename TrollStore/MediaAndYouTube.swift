@@ -357,9 +357,14 @@ final class YouTubeAnalyticsModel: NSObject, ObservableObject, ASWebAuthenticati
             "redirect_uri": YouTubeOAuthConfig.redirectURI,
             "grant_type": "authorization_code"
         ])
-        let (data, _) = try await URLSession.shared.data(for: request)
-        let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        guard let token = payload?["refresh_token"] as? String else { throw YouTubeError.noRefreshToken }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw YouTubeError.tokenExchangeFailed
+        }
+        guard let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let token = payload["refresh_token"] as? String else {
+            throw YouTubeError.noRefreshToken
+        }
         return token
     }
 
@@ -434,7 +439,7 @@ final class YouTubeAnalyticsModel: NSObject, ObservableObject, ASWebAuthenticati
 }
 
 private enum YouTubeError: LocalizedError {
-    case invalidURL, missingCallback, cannotStartLogin, invalidCallback, noRefreshToken, tokenRefreshFailed, apiRequestFailed
+    case invalidURL, missingCallback, cannotStartLogin, invalidCallback, noRefreshToken, tokenExchangeFailed, tokenRefreshFailed, apiRequestFailed
     var errorDescription: String? {
         switch self {
         case .invalidURL: return "Địa chỉ đăng nhập không hợp lệ."
@@ -442,6 +447,7 @@ private enum YouTubeError: LocalizedError {
         case .cannotStartLogin: return "Không thể mở cửa sổ đăng nhập."
         case .invalidCallback: return "Phản hồi OAuth không hợp lệ."
         case .noRefreshToken: return "Google không cấp refresh token. Hãy thử thu hồi quyền ứng dụng và đăng nhập lại."
+        case .tokenExchangeFailed: return "Google từ chối đổi mã đăng nhập. Hãy kiểm tra OAuth Client ID, URL Scheme và quyền YouTube API."
         case .tokenRefreshFailed: return "Không thể làm mới phiên đăng nhập Google."
         case .apiRequestFailed: return "Google không cho phép truy cập số liệu. Hãy kiểm tra quyền YouTube Analytics và trạng thái kênh."
         }
