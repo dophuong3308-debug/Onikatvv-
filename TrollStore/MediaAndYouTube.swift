@@ -682,6 +682,15 @@ private struct YouTubeWebViewSheet: View {
                         }
                         .accessibilityLabel("Thông báo YouTube")
                         Button {
+                            YouTubeBrowserSession.shared.openComments()
+                        } label: {
+                            Image(systemName: "bubble.left")
+                                .font(.system(size: 21, weight: .medium))
+                                .foregroundStyle(.white)
+                                .frame(width: 38, height: 38)
+                        }
+                        .accessibilityLabel("Mở bình luận video hoặc Shorts")
+                        Button {
                             withAnimation(.easeInOut(duration: 0.2)) { isSearchExpanded = true }
                         } label: {
                             Image(systemName: "magnifyingglass")
@@ -767,6 +776,33 @@ private final class YouTubeBrowserSession: ObservableObject {
 
     func openNotifications() {
         webView.load(URLRequest(url: URL(string: "https://m.youtube.com/feed/notifications")!))
+    }
+
+    /// Opens the comments panel on the currently displayed YouTube video or Short.
+    /// YouTube's DOM differs by layout, so this uses best-effort selectors and
+    /// leaves the user on the same video when the panel cannot be found.
+    func openComments() {
+        let script = """
+        (function() {
+          const selectors = [
+            'button[aria-label*="comment" i]',
+            'button[aria-label*="bình luận" i]',
+            '[role="button"][aria-label*="comment" i]',
+            'ytd-comments',
+            '#comments'
+          ];
+          for (const selector of selectors) {
+            const element = document.querySelector(selector);
+            if (element) {
+              if (typeof element.click === 'function') element.click();
+              if (element.scrollIntoView) element.scrollIntoView({behavior: 'smooth', block: 'start'});
+              return 'comments-open-requested';
+            }
+          }
+          return 'comments-not-found';
+        })();
+        """
+        webView.evaluateJavaScript(script, completionHandler: nil)
     }
 
     func search(_ query: String) {
