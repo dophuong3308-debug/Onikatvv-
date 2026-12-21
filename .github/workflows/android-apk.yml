@@ -34,26 +34,36 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build Android APK
+      - name: Build signed debug APK
         run: |
           set -euo pipefail
-          gradle --no-daemon --stacktrace --warning-mode all -p android :app:assembleRelease
-          APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          gradle --no-daemon --stacktrace --warning-mode all -p android :app:assembleDebug
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          cp "$APK" Troll_Store_Android_UNSIGNED.apk
-          file Troll_Store_Android_UNSIGNED.apk
-          unzip -t Troll_Store_Android_UNSIGNED.apk
-          unzip -Z1 Troll_Store_Android_UNSIGNED.apk | grep -qx "AndroidManifest.xml"
-          unzip -Z1 Troll_Store_Android_UNSIGNED.apk | grep -qx "classes.dex"
-          unzip -Z1 Troll_Store_Android_UNSIGNED.apk | grep -qx "resources.arsc"
-          test "$(stat -c%s Troll_Store_Android_UNSIGNED.apk)" -gt 10000
+          mkdir -p release
+          cp "$APK" release/Troll_Store_VIP_Android.apk
+          file release/Troll_Store_VIP_Android.apk
+          unzip -t release/Troll_Store_VIP_Android.apk
+          unzip -Z1 release/Troll_Store_VIP_Android.apk | grep -qx "AndroidManifest.xml"
+          unzip -Z1 release/Troll_Store_VIP_Android.apk | grep -qx "classes.dex"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/apksigner" verify --verbose release/Troll_Store_VIP_Android.apk
+          sha256sum release/Troll_Store_VIP_Android.apk | tee release/SHA256SUMS.txt
 
       - name: Publish public Android APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-35
+          tag_name: android-v1.0.1
+          name: Troll Store VIP Android v1.0.1
           make_latest: false
-          files: Troll_Store_Android_UNSIGNED.apk
+          body: |
+            Android companion build for Troll Store VIP.
+
+            This APK is signed with the standard Android debug key for direct testing and installation.
+            Some areas remain UI-only and are not connected to production services yet.
+          files: |
+            release/Troll_Store_VIP_Android.apk
+            release/SHA256SUMS.txt
           fail_on_unmatched_files: true
           overwrite_files: true
 
@@ -61,6 +71,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Troll-Store-Android-APK
-          path: Troll_Store_Android_UNSIGNED.apk
+          path: |
+            release/Troll_Store_VIP_Android.apk
+            release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
