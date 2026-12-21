@@ -71,3 +71,10 @@ Add them in GitHub Settings → Secrets and variables → Actions. Never commit 
 Backend CI checks JavaScript syntax and exercises health, registration/login, admin authorization, VIP license issuance/activation, single-account binding and Cloud metadata endpoints. The iOS workflow separately builds and validates the IPA and ZIP packages.
 
 A live Cloud deployment still requires an actual API host and S3 bucket. A signed IPA still requires valid Apple signing assets. Real S3 transfer and on-device installation must be tested against the configured provider/device; they are not claimed as completed by source-code CI alone.
+
+
+## Thư viện đa phương tiện và YouTube
+
+- Thư viện hỗ trợ chọn và lưu nhiều ảnh/video từ Photos; video có thể phát trong ứng dụng.
+- Có thể nhập nhiều tệp âm thanh từ Files để phát nhạc cục bộ.
+- YouTube Analytics dùng Google OAuth và yêu cầu cấu hình iOS Client ID trước khi đăng nhập. Xem [hướng dẫn cấu hình](docs/YOUTUBE_ANALYTICS_SETUP.md).
