@@ -670,6 +670,12 @@ private struct YouTubeWebViewSheet: View {
                                 .font(.system(size: 22, weight: .bold))
                                 .foregroundStyle(.red)
                             Text("YouTube").font(.headline.weight(.bold)).foregroundStyle(.white)
+                            Text("21.50.4")
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.72))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(Color.white.opacity(0.12), in: Capsule())
                         }
                         Spacer(minLength: 0)
                         Button {
@@ -732,6 +738,19 @@ private struct YouTubeWebViewSheet: View {
                 YouTubeEmbeddedBrowser(session: .shared)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(.black)
+
+                HStack(spacing: 0) {
+                    youtubeTab("house.fill", title: "Trang chủ", path: "/")
+                    youtubeTab("play.rectangle.on.rectangle", title: "Shorts", path: "/shorts")
+                    youtubeTab("play.square.stack", title: "Kênh đăng ký", path: "/feed/subscriptions")
+                    youtubeTab("rectangle.stack", title: "Thư viện", path: "/feed/you")
+                }
+                .padding(.top, 9)
+                .padding(.bottom, 8)
+                .background(.ultraThinMaterial)
+                .overlay(alignment: .top) {
+                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5)
+                }
             }
         }
         .sheet(isPresented: $showingQualitySettings) {
@@ -740,6 +759,25 @@ private struct YouTubeWebViewSheet: View {
             }
         }
         .statusBarHidden(false)
+    }
+
+    private func youtubeTab(_ symbol: String, title: String, path: String) -> some View {
+        Button {
+            YouTubeBrowserSession.shared.navigate(to: path)
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.system(size: 19, weight: .medium))
+                Text(title)
+                    .font(.system(size: 9, weight: .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
     private func submitYouTubeSearch() {
@@ -772,6 +810,12 @@ private final class YouTubeBrowserSession: ObservableObject {
         if webView.url == nil || webView.url?.absoluteString == "about:blank" {
             webView.load(URLRequest(url: URL(string: "https://m.youtube.com")!))
         }
+    }
+
+    func navigate(to path: String) {
+        let normalizedPath = path.hasPrefix("/") ? path : "/\(path)"
+        guard let url = URL(string: "https://m.youtube.com\(normalizedPath)") else { return }
+        webView.load(URLRequest(url: url))
     }
 
     func openNotifications() {
@@ -898,120 +942,3 @@ private struct YouTubeQualitySettingsSheet: View {
         ("240p", "240p"),
         ("144p", "144p")
     ]
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Chất lượng phát") {
-                    Picker("Độ phân giải", selection: $preferredQuality) {
-                        ForEach(qualities.indices, id: \.self) { index in
-                            Text(qualities[index].1).tag(qualities[index].0)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                }
-                Section("Tốc độ khung hình") {
-                    Picker("Ưu tiên FPS", selection: $preferredFPS) {
-                        ForEach(frameRates.indices, id: \.self) { index in
-                            Text(frameRates[index].1).tag(frameRates[index].0)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                }
-                Section {
-                    Text("FPS đã chọn là mức ưu tiên được lưu trong ứng dụng, không phải lệnh ép trình phát. YouTube chỉ phát 30, 60 hoặc 120 FPS khi video gốc có tốc độ khung hình đó và trình phát, thiết bị, mạng đều hỗ trợ. 120 FPS không được hỗ trợ cho mọi video; ứng dụng không thể biến video 30/60 FPS thành 120 FPS thật.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Text("Độ phân giải được ứng dụng thử chọn trong menu chất lượng của YouTube. Nếu YouTube không cho phép điều khiển từ bên ngoài, hãy chọn trực tiếp trong biểu tượng bánh răng của trình phát.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                Section {
-                    Button {
-                        onApply(preferredQuality)
-                        dismiss()
-                    } label: {
-                        Label("Áp dụng độ phân giải", systemImage: "checkmark.circle.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-            }
-            .navigationTitle("Cài đặt video")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Đóng") { dismiss() }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-}
-
-struct GoogleSearchSheet: View {
-    @Binding var query: String
-    @Environment(\.dismiss) private var dismiss
-    @State private var submittedQuery = ""
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 10) {
-                HStack {
-                    TextField("Tìm kiếm Google...", text: $query)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.search)
-                        .onSubmit { submit() }
-                    Button("Tìm") { submit() }
-                        .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                .textFieldStyle(.roundedBorder)
-                .padding(.horizontal)
-                if submittedQuery.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 32))
-                            .foregroundStyle(.secondary)
-                        Text("Tìm kiếm Google").font(.headline)
-                        Text("Nhập từ khóa để tìm kiếm trên web.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    GoogleWebSearchBrowser(query: submittedQuery)
-                }
-            }
-            .padding(.top, 10)
-            .navigationTitle("Google")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Đóng") { dismiss() }
-                }
-            }
-        }
-    }
-
-    private func submit() {
-        let value = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty else { return }
-        submittedQuery = value
-    }
-}
-
-private struct GoogleWebSearchBrowser: UIViewRepresentable {
-    let query: String
-
-    func makeUIView(context: Context) -> WKWebView {
-        let view = WKWebView()
-        view.allowsBackForwardNavigationGestures = true
-        return view
-    }
-
-    func updateUIView(_ webView: WKWebView, context: Context) {
-        guard var components = URLComponents(string: "https://www.google.com/search") else { return }
-        components.queryItems = [URLQueryItem(name: "q", value: query)]
-        guard let url = components.url, webView.url != url else { return }
-        webView.load(URLRequest(url: url))
-    }
-}
