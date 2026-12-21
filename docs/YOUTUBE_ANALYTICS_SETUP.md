@@ -1,6 +1,6 @@
 # YouTube Analytics setup
 
-The Library's YouTube panel uses Google's OAuth authorization flow. It never asks for a Google password inside Troll Store VIP; authentication is presented by Google in the system browser session. Refresh tokens are stored in iOS Keychain.
+The Library's YouTube panel uses Google's OAuth authorization flow. It never asks for a Google password inside Troll Store VIP; authentication is presented by Google through iOS ASWebAuthenticationSession. The account picker can show previously used Google accounts, and the user can choose another account to enter an email, password, and any required 2-Step Verification. A separate button opens Google's official account-signup page in the system browser. Refresh tokens are stored in iOS Keychain.
 
 ## One-time Google Cloud configuration
 
@@ -15,7 +15,7 @@ Do not add a Google client secret to the iOS app or commit one to the repository
 
 ## What the app displays
 
-After the channel owner authorizes the requested read-only YouTube scopes, the app requests the channel name and the `estimatedRevenue` metric for the most recent 28-day period from YouTube Analytics. This is an estimate, not a payable balance or proof of a payment. Availability depends on channel permissions, monetization, API access, and YouTube's reporting delay.
+After the channel owner authorizes the requested read-only YouTube scopes (including `yt-analytics-monetary.readonly` for revenue), the app requests the channel name and the `estimatedRevenue` metric for the most recent 28-day period from YouTube Analytics. This is an estimate, not a payable balance or proof of a payment. Availability depends on channel permissions, monetization, API access, and YouTube's reporting delay.
 
 ## Media library
 
