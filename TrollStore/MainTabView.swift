@@ -1579,11 +1579,11 @@ private struct BrowserHubView: View {
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
 
                 HStack(spacing: 8) {
-                    Button { openExternal("https://www.google.com") } label: {
+                    Button { loadGoogle() } label: {
                         Label("Google", systemImage: "magnifyingglass")
                     }
                     .buttonStyle(.bordered)
-                    Button { openExternal(currentURL.absoluteString, preferChrome: false) } label: {
+                    Button { openSafari() } label: {
                         Label("Safari", systemImage: "safari")
                     }
                     .buttonStyle(.bordered)
@@ -1639,9 +1639,14 @@ private struct BrowserHubView: View {
         address = url.absoluteString
     }
 
-    private func openExternal(_ value: String, preferChrome: Bool = false) {
-        guard let url = URL(string: value) else { return }
-        UIApplication.shared.open(url)
+    private func loadGoogle() {
+        guard let url = URL(string: "https://www.google.com") else { return }
+        currentURL = url
+        address = url.absoluteString
+    }
+
+    private func openSafari() {
+        UIApplication.shared.open(currentURL)
     }
 
     private func openChrome() {
