@@ -1374,6 +1374,22 @@ private struct ProjectView: View {
                     LabeledContent("Nền tảng", value: "iOS 16 trở lên")
                     LabeledContent("Gói", value: "IPA · TIPA · TAR · ZIP")
                 }
+                Section("Nguồn chính thức") {
+                    LabeledContent("Nhà phát triển", value: "dophuong3308-debug")
+                    LabeledContent("Mã nguồn", value: "GitHub")
+                    Link(destination: URL(string: "https://github.com/dophuong3308-debug/Onikatvv-")!) {
+                        Label("Kho mã nguồn Troll Store", systemImage: "chevron.left.forwardslash.chevron.right")
+                    }
+                    Link(destination: URL(string: "https://github.com/dophuong3308-debug/Onikatvv-/releases/latest")!) {
+                        Label("Trang tải bản phát hành", systemImage: "arrow.down.circle")
+                    }
+                    Link(destination: URL(string: "https://github.com/dophuong3308-debug/Onikatvv-/commits/main/")!) {
+                        Label("Lịch sử cập nhật và thay đổi", systemImage: "clock.arrow.circlepath")
+                    }
+                    Text("Chỉ tải bản cài đặt từ trang Releases của kho mã nguồn này. Chữ ký Apple phải được xác minh riêng; tên nguồn GitHub không thay thế chứng chỉ hoặc hồ sơ cấp phép hợp lệ.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 Section("Năm khu vực") {
                     Label("Thư viện", systemImage: "square.stack.3d.up")
                     Label("BETA", systemImage: "crown")
