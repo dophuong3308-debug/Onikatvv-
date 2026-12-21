@@ -258,7 +258,7 @@ private struct LibraryView: View {
     @State private var showingImporter = false
     @State private var showingPasswordReset = false
     @State private var searchText = ""
-    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var selectedPhotos: [PhotosPickerItem] = []
     @State private var showingImageSearch = false
     @State private var imageSearchQuery = ""
     @State private var errorMessage: String?
@@ -439,7 +439,7 @@ private struct LibraryView: View {
             .searchable(text: $searchText, prompt: "Tìm tên tệp")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    PhotosPicker(selection: $selectedPhoto, matching: .images, photoLibrary: .shared()) {
+                    PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 50, matching: .images, photoLibrary: .shared()) {
                         Image(systemName: "photo.badge.plus")
                     }
                     .accessibilityLabel("Thêm ảnh từ Photos")
@@ -452,19 +452,28 @@ private struct LibraryView: View {
             .sheet(isPresented: $showingImageSearch) {
                 ImageSearchSheet(query: $imageSearchQuery)
             }
-            .onChange(of: selectedPhoto) { item in
-                guard let item else { return }
+            .onChange(of: selectedPhotos) { items in
+                guard !items.isEmpty else { return }
                 Task {
-                    do {
-                        guard let data = try await item.loadTransferable(type: Data.self) else {
-                            throw NSError(domain: "TrollStoreLibrary", code: 2, userInfo: [NSLocalizedDescriptionKey: "Không đọc được ảnh đã chọn."])
+                    var savedCount = 0
+                    var failures: [String] = []
+                    for item in items {
+                        do {
+                            guard let data = try await item.loadTransferable(type: Data.self) else {
+                                throw NSError(domain: "TrollStoreLibrary", code: 2, userInfo: [NSLocalizedDescriptionKey: "Không đọc được ảnh đã chọn."])
+                            }
+                            let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+                            _ = try store.saveImage(data: data, preferredName: "Photo-\(UUID().uuidString).\(ext)")
+                            savedCount += 1
+                        } catch {
+                            failures.append(error.localizedDescription)
                         }
-                        let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-                        _ = try store.saveImage(data: data, preferredName: "Photo-\(UUID().uuidString).\(ext)")
-                        selectedPhoto = nil
-                    } catch {
-                        errorMessage = error.localizedDescription
-                        selectedPhoto = nil
+                    }
+                    selectedPhotos = []
+                    if failures.isEmpty {
+                        errorMessage = nil
+                    } else {
+                        errorMessage = "Đã lưu \(savedCount)/\(items.count) ảnh. Lỗi: \(failures.first ?? "Không rõ nguyên nhân")"
                     }
                 }
             }
@@ -787,6 +796,7 @@ private struct CloudView: View {
     @State private var status = "Cấu hình API để đăng nhập hoặc tạo tài khoản."
     @State private var isBusy = false
     @State private var showingImporter = false
+    @State private var selectedCloudPhotos: [PhotosPickerItem] = []
 
     private var normalizedEmail: String {
         email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -877,6 +887,10 @@ private struct CloudView: View {
                             Label("Tải tệp lên Cloud", systemImage: "icloud.and.arrow.up")
                         }
                         .disabled(isBusy)
+                        PhotosPicker(selection: $selectedCloudPhotos, maxSelectionCount: 50, matching: .images, photoLibrary: .shared()) {
+                            Label("Chọn nhiều ảnh từ Photos", systemImage: "photo.stack")
+                        }
+                        .disabled(isBusy)
                         Button("Làm mới danh sách") {
                             Task { await refreshFiles() }
                         }
@@ -928,14 +942,18 @@ private struct CloudView: View {
             .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
                 if api.isAuthenticated { Task { await refreshFiles() } }
             }
-            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
+            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls):
-                    guard let file = urls.first else { return }
-                    Task { await upload(file) }
+                    guard !urls.isEmpty else { return }
+                    Task { await upload(urls) }
                 case .failure(let error):
                     status = error.localizedDescription
                 }
+            }
+            .onChange(of: selectedCloudPhotos) { items in
+                guard !items.isEmpty else { return }
+                Task { await uploadPhotos(items) }
             }
             .task {
                 if api.isAuthenticated { await refreshFiles() }
@@ -983,19 +1001,71 @@ private struct CloudView: View {
     }
 
     @MainActor
-    private func upload(_ file: URL) async {
+    private func upload(_ selectedFiles: [URL]) async {
+        guard !selectedFiles.isEmpty else { return }
         isBusy = true
         defer { isBusy = false }
+        var uploaded = 0
+        var failures: [String] = []
+        for file in selectedFiles {
+            do {
+                try await api.upload(base: cloudAddress, file: file)
+                uploaded += 1
+            } catch {
+                failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
         do {
-            try await api.upload(base: cloudAddress, file: file)
-            status = "Tải tệp lên Cloud thành công."
             let result = try await api.cloudFiles(base: cloudAddress)
             files = result.files
             usedBytes = result.usedBytes
             quotaBytes = result.quotaBytes
         } catch {
-            status = error.localizedDescription
+            failures.append(error.localizedDescription)
         }
+        status = failures.isEmpty
+            ? "Đã tải lên Cloud \(uploaded)/\(selectedFiles.count) tệp."
+            : "Đã tải lên \(uploaded)/\(selectedFiles.count) tệp. Lỗi: \(failures.first ?? "Không rõ nguyên nhân")"
+    }
+
+    @MainActor
+    private func uploadPhotos(_ items: [PhotosPickerItem]) async {
+        guard !items.isEmpty else { return }
+        isBusy = true
+        defer {
+            isBusy = false
+            selectedCloudPhotos = []
+        }
+        var uploaded = 0
+        var failures: [String] = []
+        for item in items {
+            let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+            let temporaryURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("CloudPhoto-\(UUID().uuidString).\(ext)")
+            do {
+                guard let data = try await item.loadTransferable(type: Data.self) else {
+                    throw NSError(domain: "TrollStoreCloud", code: 2, userInfo: [NSLocalizedDescriptionKey: "Không đọc được ảnh đã chọn."])
+                }
+                try data.write(to: temporaryURL, options: .atomic)
+                defer { try? FileManager.default.removeItem(at: temporaryURL) }
+                try await api.upload(base: cloudAddress, file: temporaryURL)
+                uploaded += 1
+            } catch {
+                try? FileManager.default.removeItem(at: temporaryURL)
+                failures.append(error.localizedDescription)
+            }
+        }
+        do {
+            let result = try await api.cloudFiles(base: cloudAddress)
+            files = result.files
+            usedBytes = result.usedBytes
+            quotaBytes = result.quotaBytes
+        } catch {
+            failures.append(error.localizedDescription)
+        }
+        status = failures.isEmpty
+            ? "Đã lưu lên Cloud \(uploaded)/\(items.count) ảnh."
+            : "Đã lưu lên Cloud \(uploaded)/\(items.count) ảnh. Lỗi: \(failures.first ?? "Không rõ nguyên nhân")"
     }
 
     @MainActor
