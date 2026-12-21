@@ -1,5 +1,6 @@
 import SwiftUI
 import SafariServices
+import UIKit
 
 /// Opens TikTok in an in-app Safari sheet. Authentication remains on TikTok's
 /// official domain and is handled by Safari; this app never reads credentials.
