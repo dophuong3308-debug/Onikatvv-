@@ -2,6 +2,15 @@ name: Build Troll Store IPA and source packages
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "TrollStore/**"
+      - "project.yml"
+      - "backend/**"
+      - "README.md"
+      - ".gitignore"
+      - ".github/workflows/ios-unsigned-ipa.yml"
+      - ".github/workflows/ios-signed-ipa.yml"
   push:
     branches: [main]
     paths:
@@ -84,6 +93,7 @@ jobs:
           unzip -t build/Troll_Store_Complete_Package.zip
 
       - name: Publish direct IPA download in GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
