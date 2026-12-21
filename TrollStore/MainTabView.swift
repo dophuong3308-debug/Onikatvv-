@@ -3,6 +3,7 @@ import PhotosUI
 import WebKit
 import UIKit
 import UniformTypeIdentifiers
+import AVKit
 
 private enum StoreTab: String, CaseIterable {
     case library = "Thư viện"
@@ -10,6 +11,7 @@ private enum StoreTab: String, CaseIterable {
     case admin = "VIP Admin"
     case cloud = "Cloud"
     case project = "Project"
+    case virtual = "iOS 28 Ảo"
 
     var symbol: String {
         switch self {
@@ -18,6 +20,7 @@ private enum StoreTab: String, CaseIterable {
         case .admin: return "lock.shield"
         case .cloud: return "cloud"
         case .project: return "hammer"
+        case .virtual: return "iphone.gen3"
         }
     }
 }
@@ -110,6 +113,11 @@ struct MainTabView: View {
                         .environmentObject(api)
                         .tabItem { Label(StoreTab.project.rawValue, systemImage: StoreTab.project.symbol) }
                         .tag(StoreTab.project)
+                    NavigationStack {
+                        IOS28VirtualView()
+                    }
+                    .tabItem { Label(StoreTab.virtual.rawValue, systemImage: StoreTab.virtual.symbol) }
+                    .tag(StoreTab.virtual)
                 }
                 .tint(.cyan)
                 .toolbarBackground(.visible, for: .tabBar)
@@ -255,15 +263,33 @@ private struct NeonWelcomeRow: View {
 
 private struct LibraryView: View {
     @StateObject private var store = FileStore()
+    @StateObject private var appVault = AppVaultStore()
+    @State private var showingAddVaultApp = false
+    @State private var selectedVaultApp: AppVaultItem?
+    @State private var appVaultError: String?
     @State private var showingImporter = false
+    @State private var showingPasswordReset = false
     @State private var searchText = ""
-    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var selectedPhotos: [PhotosPickerItem] = []
+    @State private var selectedVideos: [PhotosPickerItem] = []
+    @State private var showingAudioImporter = false
+    @State private var showingVideoPlayer = false
+    @State private var selectedVideoURL: URL?
+    @StateObject private var audioPlayback = AudioPlaybackModel()
     @State private var showingImageSearch = false
     @State private var imageSearchQuery = ""
     @State private var errorMessage: String?
 
     private var imageFiles: [URL] {
         store.files.filter { ["jpg", "jpeg", "png", "heic", "gif", "webp", "tiff", "bmp"].contains($0.pathExtension.lowercased()) }
+    }
+
+    private var videoFiles: [URL] {
+        store.files.filter { ["mov", "mp4", "m4v", "avi", "mkv"].contains($0.pathExtension.lowercased()) }
+    }
+
+    private var audioFiles: [URL] {
+        store.files.filter { ["mp3", "m4a", "aac", "wav", "aiff", "caf", "flac"].contains($0.pathExtension.lowercased()) }
     }
     @AppStorage("SigningServerEnabled") private var signingServerEnabled = true
     @AppStorage("SigningGitHubEnabled") private var signingGitHubEnabled = true
@@ -279,9 +305,79 @@ private struct LibraryView: View {
         ["ipa", "tipa", "zip", "tar", "gz"].compactMap { UTType(filenameExtension: $0) }
     }
 
+    private var appVaultSection: some View {
+        Section {
+            HStack {
+                Label("Ứng dụng đã lưu", systemImage: "square.stack.3d.up.fill")
+                Spacer()
+                Text("\(appVault.items.count)")
+                    .fontWeight(.semibold)
+                    .monospacedDigit()
+                Button {
+                    showingAddVaultApp = true
+                } label: {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.title3)
+                }
+                .accessibilityLabel("Thêm ứng dụng vào Thư viện")
+            }
+            if appVault.items.isEmpty {
+                Text("Thêm ứng dụng vào kho riêng. Mục đã lưu và dữ liệu của nó không bị xóa khi bạn xóa biểu tượng khỏi Màn hình chính iPhone.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(appVault.items) { app in
+                    HStack(spacing: 12) {
+                        Image(systemName: app.symbol)
+                            .font(.title2)
+                            .foregroundStyle(.cyan)
+                            .frame(width: 42, height: 42)
+                            .background(Color.cyan.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(app.name).font(.subheadline.weight(.semibold))
+                            Text(app.bundleIdentifier.isEmpty ? "Ứng dụng đã lưu trong Thư viện" : app.bundleIdentifier)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        Button {
+                            selectedVaultApp = app
+                        } label: {
+                            Image(systemName: "arrow.up.forward.app")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .accessibilityLabel("Mở dữ liệu ứng dụng \(app.name)")
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { selectedVaultApp = app }
+                    .contextMenu {
+                        Button {
+                            selectedVaultApp = app
+                        } label: {
+                            Label("Mở dữ liệu", systemImage: "folder")
+                        }
+                        Button(role: .destructive) {
+                            appVault.remove(app.id)
+                        } label: {
+                            Label("Xóa khỏi Thư viện", systemImage: "trash")
+                        }
+                    }
+                }
+            }
+            Text("Nhấn giữ một ứng dụng trong Thư viện để xóa. Đây là kho ứng dụng/dữ liệu độc lập; iOS không cho phép ứng dụng này tự lấy hoặc chạy mọi app đã cài trên Màn hình chính.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        } header: {
+            Text("Kho ứng dụng riêng")
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
+                appVaultSection
+
                 Section("Cấu hình ký IPA") {
                     Toggle(isOn: $signingServerEnabled) {
                         Label("A. Máy chủ ký riêng", systemImage: "server.rack")
@@ -390,6 +486,38 @@ private struct LibraryView: View {
                     }
                 }
 
+                Section("Video đã lưu") {
+                    if videoFiles.isEmpty {
+                        Text("Chưa có video. Nhấn nút video ở phía trên để chọn nhiều video từ Photos.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        ForEach(videoFiles, id: \.absoluteString) { url in
+                            HStack(spacing: 12) {
+                                Button {
+                                    selectedVideoURL = url
+                                    showingVideoPlayer = true
+                                } label: {
+                                    Image(systemName: "play.rectangle.fill")
+                                        .font(.title2).foregroundStyle(.purple).frame(width: 30)
+                                }
+                                .accessibilityLabel("Phát video \(url.lastPathComponent)")
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(url.lastPathComponent).lineLimit(1)
+                                    Text(fileSize(url)).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                ShareLink(item: url) {
+                                    Image(systemName: "square.and.arrow.up")
+                                }
+                                .accessibilityLabel("Chia sẻ video \(url.lastPathComponent)")
+                            }
+                        }
+                    }
+                }
+
+                AudioPlaybackSection(files: audioFiles, playback: audioPlayback)
+                YouTubeAnalyticsSection()
+
                 Section("Tệp đã nhập") {
                     if visibleFiles.isEmpty {
                         EmptyStateView(
@@ -432,39 +560,110 @@ private struct LibraryView: View {
                 }
             }
             .navigationTitle("Thư viện")
+            .sheet(isPresented: $showingAddVaultApp) {
+                AddVaultAppSheet { name, bundleID, launchURL in
+                    appVault.add(name: name, bundleIdentifier: bundleID, launchURL: launchURL)
+                }
+            }
+            .sheet(item: $selectedVaultApp) { app in
+                VaultAppDataSheet(
+                    app: app,
+                    onSave: { updated in appVault.update(updated) },
+                    onLaunch: { urlString in
+                        guard let url = URL(string: urlString), !urlString.isEmpty else { return }
+                        UIApplication.shared.open(url)
+                    }
+                )
+            }
+            .alert("Không thể lưu ứng dụng", isPresented: Binding(
+                get: { appVaultError != nil },
+                set: { if !$0 { appVaultError = nil } }
+            )) {
+                Button("Đóng", role: .cancel) { appVaultError = nil }
+            } message: {
+                Text(appVaultError ?? "Đã xảy ra lỗi.")
+            }
             .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
                 store.reload()
             }
             .searchable(text: $searchText, prompt: "Tìm tên tệp")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    PhotosPicker(selection: $selectedPhoto, matching: .images, photoLibrary: .shared()) {
+                    PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 50, matching: .images, photoLibrary: .shared()) {
                         Image(systemName: "photo.badge.plus")
                     }
                     .accessibilityLabel("Thêm ảnh từ Photos")
+                    PhotosPicker(selection: $selectedVideos, maxSelectionCount: 20, matching: .videos, photoLibrary: .shared()) {
+                        Image(systemName: "video.badge.plus")
+                    }
+                    .accessibilityLabel("Thêm nhiều video từ Photos")
+                    Button { showingAudioImporter = true } label: { Image(systemName: "music.note") }
+                        .accessibilityLabel("Thêm nhạc")
                     Button { showingImageSearch = true } label: { Image(systemName: "magnifyingglass") }
                         .accessibilityLabel("Tìm ảnh trên Google")
                     Button { showingImporter = true } label: { Image(systemName: "plus") }
                         .accessibilityLabel("Nhập tệp")
                 }
             }
+            .sheet(isPresented: $showingVideoPlayer) {
+                if let selectedVideoURL { VideoPlaybackSheet(url: selectedVideoURL) }
+            }
             .sheet(isPresented: $showingImageSearch) {
                 ImageSearchSheet(query: $imageSearchQuery)
             }
-            .onChange(of: selectedPhoto) { item in
-                guard let item else { return }
+            .onChange(of: selectedPhotos) { items in
+                guard !items.isEmpty else { return }
                 Task {
-                    do {
-                        guard let data = try await item.loadTransferable(type: Data.self) else {
-                            throw NSError(domain: "TrollStoreLibrary", code: 2, userInfo: [NSLocalizedDescriptionKey: "Không đọc được ảnh đã chọn."])
+                    var savedCount = 0
+                    var failures: [String] = []
+                    for item in items {
+                        do {
+                            guard let data = try await item.loadTransferable(type: Data.self) else {
+                                throw NSError(domain: "TrollStoreLibrary", code: 2, userInfo: [NSLocalizedDescriptionKey: "Không đọc được ảnh đã chọn."])
+                            }
+                            let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+                            _ = try store.saveImage(data: data, preferredName: "Photo-\(UUID().uuidString).\(ext)")
+                            savedCount += 1
+                        } catch {
+                            failures.append(error.localizedDescription)
                         }
-                        let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-                        _ = try store.saveImage(data: data, preferredName: "Photo-\(UUID().uuidString).\(ext)")
-                        selectedPhoto = nil
-                    } catch {
-                        errorMessage = error.localizedDescription
-                        selectedPhoto = nil
                     }
+                    selectedPhotos = []
+                    if failures.isEmpty {
+                        errorMessage = nil
+                    } else {
+                        errorMessage = "Đã lưu \(savedCount)/\(items.count) ảnh. Lỗi: \(failures.first ?? "Không rõ nguyên nhân")"
+                    }
+                }
+            }
+            .onChange(of: selectedVideos) { items in
+                guard !items.isEmpty else { return }
+                Task {
+                    var savedCount = 0
+                    var failures: [String] = []
+                    for item in items {
+                        do {
+                            guard let data = try await item.loadTransferable(type: Data.self) else {
+                                throw NSError(domain: "TrollStoreLibrary", code: 4, userInfo: [NSLocalizedDescriptionKey: "Không đọc được video đã chọn."])
+                            }
+                            let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "mov"
+                            _ = try store.saveVideo(data: data, preferredName: "Video-\(UUID().uuidString).\(ext)")
+                            savedCount += 1
+                        } catch {
+                            failures.append(error.localizedDescription)
+                        }
+                    }
+                    selectedVideos = []
+                    errorMessage = failures.isEmpty ? nil : "Đã lưu \(savedCount)/\(items.count) video. Lỗi: \(failures.first ?? "Không rõ nguyên nhân")"
+                }
+            }
+            .fileImporter(isPresented: $showingAudioImporter, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
+                switch result {
+                case .success(let urls):
+                    do { try store.importFiles(urls) }
+                    catch { errorMessage = error.localizedDescription }
+                case .failure(let error):
+                    errorMessage = error.localizedDescription
                 }
             }
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: allowedTypes, allowsMultipleSelection: true) { result in
@@ -786,6 +985,8 @@ private struct CloudView: View {
     @State private var status = "Cấu hình API để đăng nhập hoặc tạo tài khoản."
     @State private var isBusy = false
     @State private var showingImporter = false
+    @State private var showingPasswordReset = false
+    @State private var selectedCloudPhotos: [PhotosPickerItem] = []
 
     private var normalizedEmail: String {
         email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -829,6 +1030,10 @@ private struct CloudView: View {
                             .autocorrectionDisabled()
                         SecureField("Mật khẩu (ít nhất 12 ký tự)", text: $password)
                         Toggle("Tạo tài khoản mới", isOn: $createAccount)
+                        if !createAccount {
+                            Button("Quên mật khẩu?") { showingPasswordReset = true }
+                                .disabled(!isValidEmail || !isValidServerAddress || isBusy)
+                        }
                         Button {
                             Task { await authenticate() }
                         } label: {
@@ -870,6 +1075,10 @@ private struct CloudView: View {
                             showingImporter = true
                         } label: {
                             Label("Tải tệp lên Cloud", systemImage: "icloud.and.arrow.up")
+                        }
+                        .disabled(isBusy)
+                        PhotosPicker(selection: $selectedCloudPhotos, maxSelectionCount: 50, matching: .images, photoLibrary: .shared()) {
+                            Label("Chọn nhiều ảnh từ Photos", systemImage: "photo.stack")
                         }
                         .disabled(isBusy)
                         Button("Làm mới danh sách") {
@@ -917,17 +1126,24 @@ private struct CloudView: View {
                 }
             }
             .navigationTitle("Cloud")
+            .sheet(isPresented: $showingPasswordReset) {
+                PasswordResetSheet(cloudAddress: cloudAddress, initialEmail: normalizedEmail, api: api)
+            }
             .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
                 if api.isAuthenticated { Task { await refreshFiles() } }
             }
-            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
+            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls):
-                    guard let file = urls.first else { return }
-                    Task { await upload(file) }
+                    guard !urls.isEmpty else { return }
+                    Task { await upload(urls) }
                 case .failure(let error):
                     status = error.localizedDescription
                 }
+            }
+            .onChange(of: selectedCloudPhotos) { items in
+                guard !items.isEmpty else { return }
+                Task { await uploadPhotos(items) }
             }
             .task {
                 if api.isAuthenticated { await refreshFiles() }
@@ -975,19 +1191,71 @@ private struct CloudView: View {
     }
 
     @MainActor
-    private func upload(_ file: URL) async {
+    private func upload(_ selectedFiles: [URL]) async {
+        guard !selectedFiles.isEmpty else { return }
         isBusy = true
         defer { isBusy = false }
+        var uploaded = 0
+        var failures: [String] = []
+        for file in selectedFiles {
+            do {
+                try await api.upload(base: cloudAddress, file: file)
+                uploaded += 1
+            } catch {
+                failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
         do {
-            try await api.upload(base: cloudAddress, file: file)
-            status = "Tải tệp lên Cloud thành công."
             let result = try await api.cloudFiles(base: cloudAddress)
             files = result.files
             usedBytes = result.usedBytes
             quotaBytes = result.quotaBytes
         } catch {
-            status = error.localizedDescription
+            failures.append(error.localizedDescription)
         }
+        status = failures.isEmpty
+            ? "Đã tải lên Cloud \(uploaded)/\(selectedFiles.count) tệp."
+            : "Đã tải lên \(uploaded)/\(selectedFiles.count) tệp. Lỗi: \(failures.first ?? "Không rõ nguyên nhân")"
+    }
+
+    @MainActor
+    private func uploadPhotos(_ items: [PhotosPickerItem]) async {
+        guard !items.isEmpty else { return }
+        isBusy = true
+        defer {
+            isBusy = false
+            selectedCloudPhotos = []
+        }
+        var uploaded = 0
+        var failures: [String] = []
+        for item in items {
+            let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+            let temporaryURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("CloudPhoto-\(UUID().uuidString).\(ext)")
+            do {
+                guard let data = try await item.loadTransferable(type: Data.self) else {
+                    throw NSError(domain: "TrollStoreCloud", code: 2, userInfo: [NSLocalizedDescriptionKey: "Không đọc được ảnh đã chọn."])
+                }
+                try data.write(to: temporaryURL, options: .atomic)
+                defer { try? FileManager.default.removeItem(at: temporaryURL) }
+                try await api.upload(base: cloudAddress, file: temporaryURL)
+                uploaded += 1
+            } catch {
+                try? FileManager.default.removeItem(at: temporaryURL)
+                failures.append(error.localizedDescription)
+            }
+        }
+        do {
+            let result = try await api.cloudFiles(base: cloudAddress)
+            files = result.files
+            usedBytes = result.usedBytes
+            quotaBytes = result.quotaBytes
+        } catch {
+            failures.append(error.localizedDescription)
+        }
+        status = failures.isEmpty
+            ? "Đã lưu lên Cloud \(uploaded)/\(items.count) ảnh."
+            : "Đã lưu lên Cloud \(uploaded)/\(items.count) ảnh. Lỗi: \(failures.first ?? "Không rõ nguyên nhân")"
     }
 
     @MainActor
@@ -1014,6 +1282,76 @@ private struct CloudView: View {
         } catch {
             status = error.localizedDescription
         }
+    }
+}
+
+private struct PasswordResetSheet: View {
+    let cloudAddress: String
+    let initialEmail: String
+    @ObservedObject var api: RemoteAPI
+    @Environment(\.dismiss) private var dismiss
+    @State private var email = ""
+    @State private var resetToken = ""
+    @State private var newPassword = ""
+    @State private var status = "Gửi liên kết đặt lại mật khẩu đến email của bạn."
+    @State private var isBusy = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Yêu cầu đặt lại") {
+                    TextField("Email tài khoản", text: $email)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("Gửi email đặt lại mật khẩu") { Task { await requestReset() } }
+                        .disabled(isBusy || email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                Section("Đặt mật khẩu mới") {
+                    TextField("Mã token trong email", text: $resetToken)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("Mật khẩu mới (12–128 ký tự)", text: $newPassword)
+                    Button("Xác nhận mật khẩu mới") { Task { await confirmReset() } }
+                        .disabled(isBusy || resetToken.isEmpty || !(12...128).contains(newPassword.count))
+                }
+                Section("Trạng thái") {
+                    Text(status).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Khôi phục mật khẩu")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Đóng") { dismiss() } }
+            }
+            .onAppear { if email.isEmpty { email = initialEmail } }
+        }
+    }
+
+    @MainActor
+    private func requestReset() async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let result = try await api.requestPasswordReset(
+                base: cloudAddress, email: email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            )
+            status = result.message
+        } catch { status = error.localizedDescription }
+    }
+
+    @MainActor
+    private func confirmReset() async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let result = try await api.confirmPasswordReset(
+                base: cloudAddress, token: resetToken.trimmingCharacters(in: .whitespacesAndNewlines),
+                newPassword: newPassword
+            )
+            status = result.message
+            resetToken = ""
+            newPassword = ""
+        } catch { status = error.localizedDescription }
     }
 }
 

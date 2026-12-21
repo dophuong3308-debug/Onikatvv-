@@ -1,0 +1,373 @@
+import SwiftUI
+import AVKit
+import AVFoundation
+import AuthenticationServices
+import CryptoKit
+import Security
+import UIKit
+
+@MainActor
+final class AudioPlaybackModel: ObservableObject {
+    @Published private(set) var currentURL: URL?
+    @Published private(set) var isPlaying = false
+    private var player: AVPlayer?
+
+    func toggle(_ url: URL) {
+        if currentURL == url, let player {
+            if isPlaying { player.pause(); isPlaying = false }
+            else { player.play(); isPlaying = true }
+            return
+        }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch { }
+        player?.pause()
+        currentURL = url
+        player = AVPlayer(url: url)
+        player?.play()
+        isPlaying = true
+    }
+
+    func stop() {
+        player?.pause()
+        player = nil
+        currentURL = nil
+        isPlaying = false
+    }
+}
+
+struct VideoPlaybackSheet: View {
+    let url: URL
+    @Environment(\.dismiss) private var dismiss
+    @State private var player: AVPlayer?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let player {
+                    VideoPlayer(player: player)
+                        .background(.black)
+                } else {
+                    ProgressView("Đang mở video…")
+                }
+            }
+            .navigationTitle(url.lastPathComponent)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Đóng") { player?.pause(); dismiss() }
+                }
+            }
+            .onAppear { player = AVPlayer(url: url); player?.play() }
+            .onDisappear { player?.pause() }
+        }
+    }
+}
+
+struct AudioPlaybackSection: View {
+    let files: [URL]
+    @ObservedObject var playback: AudioPlaybackModel
+
+    var body: some View {
+        Section("Nhạc trong Thư viện") {
+            if files.isEmpty {
+                Text("Chưa có nhạc. Dùng nút thêm nhạc để nhập tệp âm thanh từ thiết bị.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else {
+                ForEach(files, id: \.absoluteString) { url in
+                    HStack(spacing: 10) {
+                        Image(systemName: "music.note")
+                            .foregroundStyle(.pink)
+                            .frame(width: 28)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(url.lastPathComponent).lineLimit(1)
+                            Text(playback.currentURL == url ? (playback.isPlaying ? "Đang phát" : "Đã tạm dừng") : "Tệp âm thanh")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button {
+                            playback.toggle(url)
+                        } label: {
+                            Image(systemName: playback.currentURL == url && playback.isPlaying ? "pause.fill" : "play.fill")
+                                .frame(width: 36, height: 36)
+                        }
+                        .buttonStyle(.bordered)
+                        ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
+                    }
+                }
+                Button(role: .destructive) { playback.stop() } label: {
+                    Label("Dừng phát nhạc", systemImage: "stop.fill")
+                }
+                .disabled(playback.currentURL == nil)
+            }
+        }
+    }
+}
+
+private enum YouTubeOAuthConfig {
+    // Replace this placeholder with an iOS OAuth client ID from Google Cloud.
+    static let clientID = "REPLACE_WITH_GOOGLE_IOS_CLIENT_ID.apps.googleusercontent.com"
+    static var callbackScheme: String {
+        let prefix = clientID.replacingOccurrences(of: ".apps.googleusercontent.com", with: "")
+        return "com.googleusercontent.apps.\(prefix)"
+    }
+    static var redirectURI: String { "\(callbackScheme):/oauth2redirect" }
+    static var isConfigured: Bool { !clientID.hasPrefix("REPLACE_WITH_") && clientID.hasSuffix(".apps.googleusercontent.com") }
+}
+
+@MainActor
+final class YouTubeAnalyticsModel: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
+    @Published private(set) var channelName: String?
+    @Published private(set) var estimatedRevenueUSD: Double?
+    @Published private(set) var status = "Chưa kết nối YouTube."
+    @Published private(set) var isBusy = false
+    private var authSession: ASWebAuthenticationSession?
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first(where: \.isKeyWindow) ?? UIWindow(frame: .zero)
+    }
+
+    func connectAndLoad() async {
+        guard YouTubeOAuthConfig.isConfigured else {
+            status = "Cần cấu hình Google iOS OAuth Client ID trong mã nguồn và URL Scheme trước khi đăng nhập."
+            return
+        }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let refreshToken = try await authorizationCodeFlow()
+            KeychainTokenStore.save(refreshToken, account: "youtube.refresh")
+            try await loadAnalytics()
+        } catch {
+            status = "Không thể kết nối: \(error.localizedDescription)"
+        }
+    }
+
+    func refresh() async {
+        isBusy = true
+        defer { isBusy = false }
+        do { try await loadAnalytics() }
+        catch { status = "Không thể tải số liệu: \(error.localizedDescription)" }
+    }
+
+    func disconnect() {
+        KeychainTokenStore.delete(account: "youtube.refresh")
+        channelName = nil
+        estimatedRevenueUSD = nil
+        status = "Đã ngắt kết nối YouTube."
+    }
+
+    private func authorizationCodeFlow() async throws -> String {
+        let verifier = Self.randomVerifier()
+        let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URLEncodedString()
+        let state = UUID().uuidString
+        var components = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")!
+        components.queryItems = [
+            URLQueryItem(name: "client_id", value: YouTubeOAuthConfig.clientID),
+            URLQueryItem(name: "redirect_uri", value: YouTubeOAuthConfig.redirectURI),
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "scope", value: "https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly"),
+            URLQueryItem(name: "access_type", value: "offline"),
+            URLQueryItem(name: "prompt", value: "consent"),
+            URLQueryItem(name: "state", value: state),
+            URLQueryItem(name: "code_challenge", value: challenge),
+            URLQueryItem(name: "code_challenge_method", value: "S256")
+        ]
+        guard let authURL = components.url else { throw YouTubeError.invalidURL }
+        let callbackURL = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
+            let session = ASWebAuthenticationSession(url: authURL, callbackURLScheme: YouTubeOAuthConfig.callbackScheme) { url, error in
+                if let error { continuation.resume(throwing: error); return }
+                guard let url else { continuation.resume(throwing: YouTubeError.missingCallback); return }
+                continuation.resume(returning: url)
+            }
+            session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = false
+            authSession = session
+            if !session.start() { continuation.resume(throwing: YouTubeError.cannotStartLogin) }
+        }
+        guard let callback = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false),
+              callback.queryItems?.first(where: { $0.name == "state" })?.value == state,
+              let code = callback.queryItems?.first(where: { $0.name == "code" })?.value else {
+            throw YouTubeError.invalidCallback
+        }
+        var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Self.formBody([
+            "client_id": YouTubeOAuthConfig.clientID,
+            "code": code,
+            "code_verifier": verifier,
+            "redirect_uri": YouTubeOAuthConfig.redirectURI,
+            "grant_type": "authorization_code"
+        ])
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard let token = payload?["refresh_token"] as? String else { throw YouTubeError.noRefreshToken }
+        return token
+    }
+
+    private func loadAnalytics() async throws {
+        guard let refreshToken = KeychainTokenStore.read(account: "youtube.refresh") else {
+            status = "Hãy đăng nhập tài khoản Google có quyền quản lý kênh YouTube."
+            return
+        }
+        let accessToken = try await refreshAccessToken(refreshToken)
+        var channelRequest = URLRequest(url: URL(string: "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true")!)
+        channelRequest.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        let (channelData, channelResponse) = try await URLSession.shared.data(for: channelRequest)
+        guard (channelResponse as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) == true else { throw YouTubeError.apiRequestFailed }
+        let channelJSON = try JSONSerialization.jsonObject(with: channelData) as? [String: Any]
+        let items = channelJSON?["items"] as? [[String: Any]]
+        channelName = (items?.first?["snippet"] as? [String: Any])?["title"] as? String
+
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        let end = Date()
+        let start = Calendar.current.date(byAdding: .day, value: -28, to: end) ?? end
+        var query = URLComponents(string: "https://youtubeanalytics.googleapis.com/v2/reports")!
+        query.queryItems = [
+            URLQueryItem(name: "ids", value: "channel==MINE"),
+            URLQueryItem(name: "startDate", value: formatter.string(from: start)),
+            URLQueryItem(name: "endDate", value: formatter.string(from: end)),
+            URLQueryItem(name: "metrics", value: "estimatedRevenue")
+        ]
+        var analyticsRequest = URLRequest(url: query.url!)
+        analyticsRequest.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        let (analyticsData, analyticsResponse) = try await URLSession.shared.data(for: analyticsRequest)
+        guard (analyticsResponse as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) == true else { throw YouTubeError.apiRequestFailed }
+        let analyticsJSON = try JSONSerialization.jsonObject(with: analyticsData) as? [String: Any]
+        if let rows = analyticsJSON?["rows"] as? [[Any]], let first = rows.first, let value = first.first as? NSNumber {
+            estimatedRevenueUSD = value.doubleValue
+            status = "Doanh thu ước tính trong 28 ngày gần đây."
+        } else {
+            estimatedRevenueUSD = 0
+            status = "Chưa có dữ liệu doanh thu cho khoảng thời gian này hoặc kênh chưa đủ quyền Analytics."
+        }
+    }
+
+    private func refreshAccessToken(_ refreshToken: String) async throws -> String {
+        var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Self.formBody([
+            "client_id": YouTubeOAuthConfig.clientID,
+            "refresh_token": refreshToken,
+            "grant_type": "refresh_token"
+        ])
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard let token = payload?["access_token"] as? String else { throw YouTubeError.tokenRefreshFailed }
+        return token
+    }
+
+    private static func formBody(_ values: [String: String]) -> Data {
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        let encoded = values.map { key, value in
+            let k = key.addingPercentEncoding(withAllowedCharacters: allowed) ?? key
+            let v = value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+            return "\(k)=\(v)"
+        }.joined(separator: "&")
+        return Data(encoded.utf8)
+    }
+
+    private static func randomVerifier() -> String {
+        let bytes = (0..<32).map { _ in UInt8.random(in: 0...255) }
+        return Data(bytes).base64URLEncodedString()
+    }
+}
+
+private enum YouTubeError: LocalizedError {
+    case invalidURL, missingCallback, cannotStartLogin, invalidCallback, noRefreshToken, tokenRefreshFailed, apiRequestFailed
+    var errorDescription: String? {
+        switch self {
+        case .invalidURL: return "Địa chỉ đăng nhập không hợp lệ."
+        case .missingCallback: return "Google không trả về kết quả đăng nhập."
+        case .cannotStartLogin: return "Không thể mở cửa sổ đăng nhập."
+        case .invalidCallback: return "Phản hồi OAuth không hợp lệ."
+        case .noRefreshToken: return "Google không cấp refresh token. Hãy thử thu hồi quyền ứng dụng và đăng nhập lại."
+        case .tokenRefreshFailed: return "Không thể làm mới phiên đăng nhập Google."
+        case .apiRequestFailed: return "Google không cho phép truy cập số liệu. Hãy kiểm tra quyền YouTube Analytics và trạng thái kênh."
+        }
+    }
+}
+
+private enum KeychainTokenStore {
+    static func save(_ value: String, account: String) {
+        let data = Data(value.utf8)
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: account]
+        SecItemDelete(query as CFDictionary)
+        var insert = query
+        insert[kSecValueData as String] = data
+        insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(insert as CFDictionary, nil)
+    }
+
+    static func read(account: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func delete(account: String) {
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: account] as CFDictionary)
+    }
+}
+
+private extension Data {
+    func base64URLEncodedString() -> String {
+        base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+}
+
+struct YouTubeAnalyticsSection: View {
+    @StateObject private var model = YouTubeAnalyticsModel()
+
+    var body: some View {
+        Section("YouTube • Doanh thu") {
+            Label("Kết nối an toàn qua Google OAuth", systemImage: "play.rectangle.fill")
+                .font(.subheadline.weight(.semibold))
+            if let channelName = model.channelName {
+                Text("Kênh: \(channelName)")
+                    .font(.footnote)
+            }
+            if let revenue = model.estimatedRevenueUSD {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Doanh thu ước tính · 28 ngày")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text(revenue, format: .currency(code: "USD"))
+                        .font(.title2.bold()).foregroundStyle(.green)
+                }
+            }
+            Text(model.status)
+                .font(.caption).foregroundStyle(.secondary)
+            Button {
+                Task { await model.connectAndLoad() }
+            } label: {
+                Label(model.isBusy ? "Đang kết nối…" : "Đăng nhập YouTube", systemImage: "person.crop.circle.badge.checkmark")
+            }
+            .disabled(model.isBusy)
+            if model.channelName != nil {
+                Button("Làm mới số liệu") { Task { await model.refresh() } }
+                    .disabled(model.isBusy)
+                Button("Ngắt kết nối", role: .destructive) { model.disconnect() }
+            }
+            Text("Cần tạo Google OAuth Client ID loại iOS, bật YouTube Data API và YouTube Analytics API, rồi thay ID/URL Scheme placeholder trong project. Chỉ tài khoản có quyền truy cập Analytics mới xem được số liệu.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .task { await model.refresh() }
+    }
+}

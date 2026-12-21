@@ -9,6 +9,8 @@ targets:
     platform: iOS
     sources:
       - path: TrollStore
+    info:
+      path: TrollStore-Info.plist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dophuong3308.trollstore.vip
