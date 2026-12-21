@@ -2,57 +2,66 @@ import SwiftUI
 import SafariServices
 import UIKit
 
-/// Opens TikTok in an in-app Safari sheet. Authentication remains on TikTok's
-/// official domain and is handled by Safari; this app never reads credentials.
+/// TikTok and YouTube viewing entry points grouped in one screen.
+/// Sign-in and playback are handled by the official services' web pages.
 struct TikTokView: View {
     @State private var showingTikTok = false
 
     private let tiktokURL = URL(string: "https://www.tiktok.com/")!
 
     var body: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "play.rectangle.fill")
-                .font(.system(size: 54, weight: .semibold))
+        List {
+            Section {
+                HStack(spacing: 14) {
+                    Image(systemName: "play.rectangle.fill")
+                        .font(.system(size: 38, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 68, height: 68)
+                        .background(
+                            LinearGradient(
+                                colors: [Color.black, Color(red: 0.12, green: 0.12, blue: 0.16)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            in: RoundedRectangle(cornerRadius: 18)
+                        )
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("TikTok")
+                            .font(.title2.bold())
+                        Text("Xem video trên trang chính thức của TikTok.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 5)
+
+                Button {
+                    showingTikTok = true
+                } label: {
+                    Label("Mở TikTok", systemImage: "play.fill")
+                        .frame(maxWidth: .infinity, alignment: .center)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.black)
                 .foregroundStyle(.white)
-                .padding(22)
-                .background(
-                    LinearGradient(colors: [Color.black, Color(red: 0.12, green: 0.12, blue: 0.16)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 24)
-                )
 
-            Text("TikTok")
-                .font(.largeTitle.bold())
-                .foregroundStyle(.primary)
+                Link(destination: tiktokURL) {
+                    Label("Mở TikTok trên Safari", systemImage: "safari")
+                }
 
-            Text("Xem video và đăng nhập bằng trang chính thức của TikTok. Thông tin đăng nhập được TikTok xử lý; Troll Store không thu thập mật khẩu hoặc mã xác minh.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 8)
-
-            Button {
-                showingTikTok = true
-            } label: {
-                Label("Mở TikTok", systemImage: "play.fill")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.black)
-            .foregroundStyle(.white)
-
-            Link(destination: tiktokURL) {
-                Label("Mở trên Safari", systemImage: "safari")
-                    .font(.subheadline.weight(.semibold))
+                Text("Đăng nhập và xác minh được xử lý trên trang chính thức của TikTok. Troll Store không thu thập mật khẩu hoặc mã xác minh.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("TikTok")
             }
 
-            Spacer(minLength: 0)
+            // Reuse the app's existing YouTube in-app viewer, including its
+            // full-screen presentation, minimize/restore and exit controls.
+            YouTubeWebViewSection()
         }
-        .padding(22)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(uiColor: .systemGroupedBackground))
+        .listStyle(.insetGrouped)
         .navigationTitle("TikTok")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingTikTok) {
