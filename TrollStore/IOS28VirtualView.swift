@@ -57,6 +57,24 @@ struct IOS28VirtualView: View {
 
     var body: some View {
         GeometryReader { geometry in
+            deviceContent(size: geometry.size)
+        }
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
+                    showingResetConfirmation = true
+                } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                }
+                .accessibilityLabel("Đặt lại môi trường ảo")
+            }
+        }
+        .preferredColorScheme(darkMode ? .dark : .light)
+    }
+
+    private func deviceContent(size: CGSize) -> some View {
             ZStack {
                 LinearGradient(colors: wallpaperColors, startPoint: .topLeading, endPoint: .bottomTrailing)
                     .ignoresSafeArea()
@@ -100,7 +118,7 @@ struct IOS28VirtualView: View {
             }
             .padding(.horizontal, 1)
             .padding(.vertical, 1)
-            .frame(width: geometry.size.width, height: geometry.size.height)
+            .frame(width: size.width, height: size.height)
             .animation(.spring(response: 0.38, dampingFraction: 0.88), value: activeApp)
             .animation(.spring(response: 0.38, dampingFraction: 0.88), value: showingControlCenter)
             .confirmationDialog("Đặt lại iOS 28 Virtual?", isPresented: $showingResetConfirmation, titleVisibility: .visible) {
@@ -109,20 +127,6 @@ struct IOS28VirtualView: View {
             } message: {
                 Text("Chỉ đặt lại môi trường mô phỏng. Dữ liệu ở các khu vực khác của Troll Store không bị xóa.")
             }
-        }
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    showingResetConfirmation = true
-                } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                }
-                .accessibilityLabel("Đặt lại môi trường ảo")
-            }
-        }
-        .preferredColorScheme(darkMode ? .dark : .light)
     }
 
     private var deviceStatusBar: some View {
