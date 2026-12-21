@@ -256,6 +256,7 @@ private struct NeonWelcomeRow: View {
 private struct LibraryView: View {
     @StateObject private var store = FileStore()
     @State private var showingImporter = false
+    @State private var showingPasswordReset = false
     @State private var searchText = ""
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var showingImageSearch = false
@@ -829,6 +830,10 @@ private struct CloudView: View {
                             .autocorrectionDisabled()
                         SecureField("Mật khẩu (ít nhất 12 ký tự)", text: $password)
                         Toggle("Tạo tài khoản mới", isOn: $createAccount)
+                        if !createAccount {
+                            Button("Quên mật khẩu?") { showingPasswordReset = true }
+                                .disabled(!isValidEmail || !isValidServerAddress || isBusy)
+                        }
                         Button {
                             Task { await authenticate() }
                         } label: {
@@ -917,6 +922,9 @@ private struct CloudView: View {
                 }
             }
             .navigationTitle("Cloud")
+            .sheet(isPresented: $showingPasswordReset) {
+                PasswordResetSheet(cloudAddress: cloudAddress, initialEmail: normalizedEmail, api: api)
+            }
             .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
                 if api.isAuthenticated { Task { await refreshFiles() } }
             }
@@ -1014,6 +1022,76 @@ private struct CloudView: View {
         } catch {
             status = error.localizedDescription
         }
+    }
+}
+
+private struct PasswordResetSheet: View {
+    let cloudAddress: String
+    let initialEmail: String
+    @ObservedObject var api: RemoteAPI
+    @Environment(\.dismiss) private var dismiss
+    @State private var email = ""
+    @State private var resetToken = ""
+    @State private var newPassword = ""
+    @State private var status = "Gửi liên kết đặt lại mật khẩu đến email của bạn."
+    @State private var isBusy = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Yêu cầu đặt lại") {
+                    TextField("Email tài khoản", text: $email)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("Gửi email đặt lại mật khẩu") { Task { await requestReset() } }
+                        .disabled(isBusy || email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                Section("Đặt mật khẩu mới") {
+                    TextField("Mã token trong email", text: $resetToken)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("Mật khẩu mới (12–128 ký tự)", text: $newPassword)
+                    Button("Xác nhận mật khẩu mới") { Task { await confirmReset() } }
+                        .disabled(isBusy || resetToken.isEmpty || !(12...128).contains(newPassword.count))
+                }
+                Section("Trạng thái") {
+                    Text(status).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Khôi phục mật khẩu")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Đóng") { dismiss() } }
+            }
+            .onAppear { if email.isEmpty { email = initialEmail } }
+        }
+    }
+
+    @MainActor
+    private func requestReset() async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let result = try await api.requestPasswordReset(
+                base: cloudAddress, email: email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            )
+            status = result.message
+        } catch { status = error.localizedDescription }
+    }
+
+    @MainActor
+    private func confirmReset() async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let result = try await api.confirmPasswordReset(
+                base: cloudAddress, token: resetToken.trimmingCharacters(in: .whitespacesAndNewlines),
+                newPassword: newPassword
+            )
+            status = result.message
+            resetToken = ""
+            newPassword = ""
+        } catch { status = error.localizedDescription }
     }
 }
 
