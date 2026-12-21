@@ -639,6 +639,10 @@ private struct YouTubeWebViewSheet: View {
     @State private var isSearchExpanded = false
     @State private var showingQualitySettings = false
     @State private var showingWebEditor = false
+    @AppStorage("youtube.ui.topBarVisible") private var topBarVisible = true
+    @AppStorage("youtube.ui.bottomBarVisible") private var bottomBarVisible = true
+    @AppStorage("youtube.ui.barOpacity") private var barOpacity = 0.88
+    @AppStorage("youtube.ui.iconScale") private var iconScale = 1.0
 
     var body: some View {
         ZStack {
@@ -744,6 +748,10 @@ private struct YouTubeWebViewSheet: View {
                 .padding(.top, 8)
                 .padding(.bottom, 10)
                 .background(Color.black)
+                .opacity(topBarVisible ? 1 : 0)
+                .frame(height: topBarVisible ? nil : 0)
+                .scaleEffect(iconScale, anchor: .center)
+                .clipped()
 
                 YouTubeEmbeddedBrowser(session: .shared)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -757,10 +765,14 @@ private struct YouTubeWebViewSheet: View {
                 }
                 .padding(.top, 9)
                 .padding(.bottom, 8)
-                .background(.ultraThinMaterial)
+                .background(.ultraThinMaterial.opacity(barOpacity))
                 .overlay(alignment: .top) {
                     Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5)
                 }
+                .opacity(bottomBarVisible ? 1 : 0)
+                .frame(height: bottomBarVisible ? nil : 0)
+                .scaleEffect(iconScale, anchor: .center)
+                .clipped()
             }
         }
         .sheet(isPresented: $showingQualitySettings) {
@@ -1048,6 +1060,29 @@ private struct YouTubeWebEditorSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 12) {
+                Form {
+                    Section("Giao diện trực quan") {
+                        Toggle("Hiện thanh công cụ trên", isOn: $topBarVisible)
+                        Toggle("Hiện thanh điều hướng dưới", isOn: $bottomBarVisible)
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("Độ trong suốt thanh dưới")
+                                Spacer()
+                                Text("\(Int(barOpacity * 100))%").monospacedDigit()
+                            }
+                            Slider(value: $barOpacity, in: 0.25...1.0, step: 0.05)
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("Kích thước biểu tượng")
+                                Spacer()
+                                Text("\(Int(iconScale * 100))%").monospacedDigit()
+                            }
+                            Slider(value: $iconScale, in: 0.75...1.3, step: 0.05)
+                        }
+                    }
+                }
+                .frame(maxHeight: 230)
                 Picker("Ngôn ngữ", selection: $selectedTab) {
                     Text("HTML").tag("HTML")
                     Text("CSS").tag("CSS")
