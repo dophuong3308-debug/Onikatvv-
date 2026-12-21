@@ -401,7 +401,7 @@ private struct LibraryView: View {
                         Text("Chưa có video. Nhấn nút video ở phía trên để chọn nhiều video từ Photos.")
                             .font(.footnote).foregroundStyle(.secondary)
                     } else {
-                        ForEach(videoFiles, id: \\.absoluteString) { url in
+                        ForEach(videoFiles, id: \.absoluteString) { url in
                             HStack(spacing: 12) {
                                 Image(systemName: "video.fill")
                                     .font(.title2).foregroundStyle(.purple).frame(width: 30)
@@ -413,7 +413,7 @@ private struct LibraryView: View {
                                 ShareLink(item: url) {
                                     Image(systemName: "square.and.arrow.up")
                                 }
-                                .accessibilityLabel("Chia sẻ video \\(url.lastPathComponent)")
+                                .accessibilityLabel("Chia sẻ video \(url.lastPathComponent)")
                             }
                         }
                     }
@@ -520,14 +520,14 @@ private struct LibraryView: View {
                                 throw NSError(domain: "TrollStoreLibrary", code: 4, userInfo: [NSLocalizedDescriptionKey: "Không đọc được video đã chọn."])
                             }
                             let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "mov"
-                            _ = try store.saveVideo(data: data, preferredName: "Video-\\(UUID().uuidString).\\(ext)")
+                            _ = try store.saveVideo(data: data, preferredName: "Video-\(UUID().uuidString).\(ext)")
                             savedCount += 1
                         } catch {
                             failures.append(error.localizedDescription)
                         }
                     }
                     selectedVideos = []
-                    errorMessage = failures.isEmpty ? nil : "Đã lưu \\(savedCount)/\\(items.count) video. Lỗi: \\(failures.first ?? "Không rõ nguyên nhân")"
+                    errorMessage = failures.isEmpty ? nil : "Đã lưu \(savedCount)/\(items.count) video. Lỗi: \(failures.first ?? "Không rõ nguyên nhân")"
                 }
             }
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: allowedTypes, allowsMultipleSelection: true) { result in
