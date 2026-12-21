@@ -13,6 +13,7 @@ private enum StoreTab: String, CaseIterable {
     case project = "Project"
     case virtual = "iOS 28 Ảo"
     case tiktok = "TikTok"
+    case browser = "Trình duyệt"
 
     var symbol: String {
         switch self {
@@ -23,6 +24,7 @@ private enum StoreTab: String, CaseIterable {
         case .project: return "hammer"
         case .virtual: return "iphone.gen3"
         case .tiktok: return "play.rectangle.fill"
+        case .browser: return "safari"
         }
     }
 }
@@ -126,6 +128,9 @@ struct MainTabView: View {
                     }
                     .tabItem { Label(StoreTab.tiktok.rawValue, systemImage: StoreTab.tiktok.symbol) }
                     .tag(StoreTab.tiktok)
+                    BrowserHubView()
+                        .tabItem { Label(StoreTab.browser.rawValue, systemImage: StoreTab.browser.symbol) }
+                        .tag(StoreTab.browser)
                 }
                 .tint(.cyan)
                 .toolbar(.hidden, for: .tabBar)
@@ -1542,5 +1547,139 @@ private struct EmptyStateView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 22)
+    }
+}
+
+
+private struct BrowserHubView: View {
+    @State private var address = "https://www.google.com"
+    @State private var currentURL = URL(string: "https://www.google.com")!
+    @State private var reloadToken = UUID()
+    @State private var showChromeNotice = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                    TextField("Nhập địa chỉ hoặc tìm kiếm Google", text: $address)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.go)
+                        .onSubmit { navigate() }
+                    Button(action: navigate) {
+                        Image(systemName: "arrow.forward.circle.fill")
+                            .font(.title2)
+                            .foregroundStyle(.cyan)
+                    }
+                }
+                .padding(12)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+
+                HStack(spacing: 8) {
+                    Button { openExternal("https://www.google.com") } label: {
+                        Label("Google", systemImage: "magnifyingglass")
+                    }
+                    .buttonStyle(.bordered)
+                    Button { openExternal(currentURL.absoluteString, preferChrome: false) } label: {
+                        Label("Safari", systemImage: "safari")
+                    }
+                    .buttonStyle(.bordered)
+                    Button { openChrome() } label: {
+                        Label("Chrome", systemImage: "globe")
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .font(.caption.weight(.semibold))
+                .tint(.cyan)
+
+                EmbeddedBrowser(url: currentURL, reloadToken: reloadToken)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.12), lineWidth: 1))
+            }
+            .padding(12)
+            .background(Color.black.opacity(0.92))
+            .navigationTitle("Trình duyệt")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { reloadToken = UUID() } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    Button { openChrome() } label: {
+                        Image(systemName: "arrow.up.right.square")
+                    }
+                }
+            }
+            .alert("Google Chrome chưa khả dụng", isPresented: $showChromeNotice) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text("Hãy cài Google Chrome từ App Store. Nếu chưa cài, bạn vẫn có thể tiếp tục duyệt web trong ứng dụng hoặc mở bằng trình duyệt mặc định.")
+            }
+        }
+    }
+
+    private func navigate() {
+        let raw = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return }
+        let candidate: String
+        if raw.contains(" ") {
+            candidate = "https://www.google.com/search?q=" + (raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")
+        } else if raw.contains(".") && !raw.contains("://") {
+            candidate = "https://" + raw
+        } else if raw.hasPrefix("http://") || raw.hasPrefix("https://") {
+            candidate = raw
+        } else {
+            candidate = "https://www.google.com/search?q=" + (raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")
+        }
+        guard let url = URL(string: candidate), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
+        currentURL = url
+        address = url.absoluteString
+    }
+
+    private func openExternal(_ value: String, preferChrome: Bool = false) {
+        guard let url = URL(string: value) else { return }
+        UIApplication.shared.open(url)
+    }
+
+    private func openChrome() {
+        let target = currentURL.absoluteString
+        let encoded = target.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? target
+        guard let chromeURL = URL(string: "googlechrome://\(encoded)") else {
+            showChromeNotice = true
+            return
+        }
+        UIApplication.shared.open(chromeURL, options: [:]) { success in
+            if !success { showChromeNotice = true }
+        }
+    }
+}
+
+private struct EmbeddedBrowser: UIViewRepresentable {
+    let url: URL
+    let reloadToken: UUID
+
+    func makeUIView(context: Context) -> WKWebView {
+        let view = WKWebView(frame: .zero)
+        view.allowsBackForwardNavigationGestures = true
+        view.load(URLRequest(url: url))
+        return view
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        if webView.url != url {
+            webView.load(URLRequest(url: url))
+        } else if context.coordinator.reloadToken != reloadToken {
+            webView.reload()
+        }
+        context.coordinator.reloadToken = reloadToken
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator {
+        var reloadToken = UUID()
     }
 }
