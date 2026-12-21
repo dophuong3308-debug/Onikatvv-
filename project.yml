@@ -15,6 +15,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dophuong3308.trollstore.vip
         PRODUCT_NAME: "Troll Store"
+        INFOPLIST_KEY_UILaunchStoryboardName: LaunchScreen
         INFOPLIST_KEY_CFBundleDisplayName: "Troll Store ( VIP PRO IPA , TIPA , TAR OR ZIP )"
         INFOPLIST_KEY_CFBundleShortVersionString: "1.6.7"
         INFOPLIST_KEY_CFBundleVersion: "108"
