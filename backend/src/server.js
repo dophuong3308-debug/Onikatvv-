@@ -14,6 +14,7 @@ import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } fro
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { OAuth2Client } from "google-auth-library";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import nodemailer from "nodemailer";
 
 const required = ["JWT_SECRET","ADMIN_EMAIL","ADMIN_PASSWORD_HASH","S3_ENDPOINT","S3_BUCKET","S3_ACCESS_KEY_ID","S3_SECRET_ACCESS_KEY"];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
@@ -51,7 +52,7 @@ CREATE TABLE IF NOT EXISTS upload_reservations (
  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  reserved_bytes INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-`);
+CREATE TABLE IF NOT EXISTS password_resets (\n id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\nCREATE INDEX IF NOT EXISTS password_resets_user_idx ON password_resets(user_id);\n`);
 // Social identity columns are added without changing existing email/password accounts.
 const userColumns = new Set(db.prepare("PRAGMA table_info(users)").all().map(column => column.name));
 for (const [name, definition] of [
@@ -124,6 +125,41 @@ app.post("/api/auth/login",rateLimit({windowMs:900000,limit:10}),async(req,res)=
  const user=db.prepare("SELECT * FROM users WHERE email=?").get(email);
  if (!user || !(await bcrypt.compare(password,user.password_hash))) return res.status(401).json({error:"Email or password is incorrect"});
  res.json({token:issueToken(user),user:{id:user.id,email:user.email,role:user.role,used_bytes:user.used_bytes},quotaBytes:QUOTA});
+});
+
+const mailer = process.env.SMTP_HOST ? nodemailer.createTransport({
+ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT || 587),
+ secure: process.env.SMTP_SECURE === "true",
+ auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS || "" } : undefined
+}) : null;
+app.post("/api/auth/password-reset/request",rateLimit({windowMs:3600000,limit:5}),async(req,res)=>{
+ const email=String(req.body?.email||"").trim().toLowerCase();
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254) return res.status(400).json({error:"Valid email required"});
+ if(!mailer || !process.env.SMTP_FROM || !process.env.PASSWORD_RESET_URL) return res.status(503).json({error:"Password reset email is not configured on the server"});
+ const user=db.prepare("SELECT id,email FROM users WHERE email=?").get(email);
+ if(user) {
+  const token=randomBytes(32).toString("base64url");
+  const tokenHash=createHash("sha256").update(token).digest("hex");
+  const expiresAt=new Date(Date.now()+30*60*1000).toISOString();
+  db.prepare("DELETE FROM password_resets WHERE user_id=?").run(user.id);
+  db.prepare("INSERT INTO password_resets(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)").run(randomUUID(),user.id,tokenHash,expiresAt);
+  const url=new URL(process.env.PASSWORD_RESET_URL);
+  url.searchParams.set("token",token);
+  try { await mailer.sendMail({from:process.env.SMTP_FROM,to:user.email,subject:"Đặt lại mật khẩu Troll Store VIP",text:"Mở liên kết sau trong 30 phút để đặt lại mật khẩu: "+url.toString()}); }
+  catch(error) { db.prepare("DELETE FROM password_resets WHERE user_id=?").run(user.id); throw error; }
+ }
+ res.json({message:"Nếu tài khoản tồn tại, hướng dẫn đặt lại mật khẩu sẽ được gửi qua email."});
+});
+app.post("/api/auth/password-reset/confirm",rateLimit({windowMs:900000,limit:8}),async(req,res)=>{
+ const token=String(req.body?.token||""), password=String(req.body?.password||"");
+ if(token.length<32 || token.length>256) return res.status(400).json({error:"Reset token is invalid or expired"});
+ if(password.length<12 || password.length>128) return res.status(400).json({error:"Password must be 12–128 characters"});
+ const tokenHash=createHash("sha256").update(token).digest("hex");
+ const reset=db.prepare("SELECT id,user_id FROM password_resets WHERE token_hash=? AND expires_at>?").get(tokenHash,new Date().toISOString());
+ if(!reset) return res.status(400).json({error:"Reset token is invalid or expired"});
+ const hash=await bcrypt.hash(password,12);
+ db.transaction(()=>{ db.prepare("UPDATE users SET password_hash=? WHERE id=?").run(hash,reset.user_id); db.prepare("DELETE FROM password_resets WHERE user_id=?").run(reset.user_id); })();
+ res.json({message:"Password has been reset. Sign in with your new password."});
 });
 
 // Google and Apple sign-in verify provider-issued ID tokens on the server.
