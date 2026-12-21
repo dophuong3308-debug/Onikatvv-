@@ -128,9 +128,51 @@ struct MainTabView: View {
                     .tag(StoreTab.tiktok)
                 }
                 .tint(.cyan)
-                .toolbarBackground(.visible, for: .tabBar)
-                .toolbarBackground(Color.black.opacity(0.94), for: .tabBar)
+                .toolbar(.hidden, for: .tabBar)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    Color.clear.frame(height: 76)
+                }
             }
+        }
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 4) {
+                ForEach(StoreTab.allCases, id: \.self) { tab in
+                    Button {
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) {
+                            selection = tab
+                        }
+                    } label: {
+                        Image(systemName: tab.symbol)
+                            .font(.system(size: 21, weight: selection == tab ? .bold : .medium))
+                            .symbolVariant(selection == tab ? .fill : .none)
+                            .foregroundStyle(selection == tab ? Color.cyan : Color.white.opacity(0.92))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 52)
+                            .background {
+                                if selection == tab {
+                                    Capsule().fill(Color.white.opacity(0.20))
+                                        .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 0.7))
+                                }
+                            }
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tab.rawValue)
+                    .accessibilityAddTraits(selection == tab ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity)
+            .background {
+                Capsule()
+                    .fill(.ultraThinMaterial)
+                    .overlay(Capsule().fill(Color.white.opacity(0.13)))
+            }
+            .overlay(Capsule().stroke(Color.white.opacity(0.42), lineWidth: 1))
+            .shadow(color: .black.opacity(0.22), radius: 16, x: 0, y: 7)
+            .padding(.horizontal, 25)
+            .padding(.bottom, 8)
         }
         .preferredColorScheme(.dark)
         .overlay {
