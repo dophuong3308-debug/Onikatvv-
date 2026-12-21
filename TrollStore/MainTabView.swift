@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import Photos
 import WebKit
 import UIKit
 import UniformTypeIdentifiers
@@ -336,6 +337,8 @@ private struct LibraryView: View {
     @State private var showingGoogleSearch = false
     @State private var googleSearchQuery = ""
     @State private var errorMessage: String?
+    @State private var shareFile: ShareableFile?
+    @State private var shareSaveError: String?
 
     private var imageFiles: [URL] {
         store.files.filter { ["jpg", "jpeg", "png", "heic", "gif", "webp", "tiff", "bmp"].contains($0.pathExtension.lowercased()) }
@@ -551,8 +554,19 @@ private struct LibraryView: View {
                                     }
                                     Text(url.lastPathComponent)
                                         .font(.caption2).lineLimit(1)
-                                    ShareLink(item: url) {
-                                        Label("Chia sẻ", systemImage: "square.and.arrow.up")
+                                    Menu {
+                                        Button {
+                                            shareFile = ShareableFile(url: url)
+                                        } label: {
+                                            Label("Chia sẻ tệp", systemImage: "square.and.arrow.up")
+                                        }
+                                        Button {
+                                            saveMediaToPhotos(url)
+                                        } label: {
+                                            Label("Lưu vào Ảnh", systemImage: "photo.badge.arrow.down")
+                                        }
+                                    } label: {
+                                        Label("Tùy chọn", systemImage: "ellipsis.circle")
                                             .font(.caption2)
                                     }
                                 }
@@ -581,10 +595,21 @@ private struct LibraryView: View {
                                     Text(fileSize(url)).font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                ShareLink(item: url) {
-                                    Image(systemName: "square.and.arrow.up")
+                                Menu {
+                                    Button {
+                                        shareFile = ShareableFile(url: url)
+                                    } label: {
+                                        Label("Chia sẻ video", systemImage: "square.and.arrow.up")
+                                    }
+                                    Button {
+                                        saveMediaToPhotos(url)
+                                    } label: {
+                                        Label("Lưu video vào Ảnh", systemImage: "photo.badge.arrow.down")
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis.circle")
                                 }
-                                .accessibilityLabel("Chia sẻ video \(url.lastPathComponent)")
+                                .accessibilityLabel("Tùy chọn video \(url.lastPathComponent)")
                             }
                         }
                     }
@@ -616,10 +641,23 @@ private struct LibraryView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                ShareLink(item: url) {
-                                    Image(systemName: "square.and.arrow.up")
+                                Menu {
+                                    Button {
+                                        shareFile = ShareableFile(url: url)
+                                    } label: {
+                                        Label("Chia sẻ tệp", systemImage: "square.and.arrow.up")
+                                    }
+                                    if isPhotoFile(url) || isVideoFile(url) {
+                                        Button {
+                                            saveMediaToPhotos(url)
+                                        } label: {
+                                            Label("Lưu vào Ảnh", systemImage: "photo.badge.arrow.down")
+                                        }
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis.circle")
                                 }
-                                .accessibilityLabel("Chia sẻ \(url.lastPathComponent)")
+                                .accessibilityLabel("Tùy chọn \(url.lastPathComponent)")
                             }
                         }
                         .onDelete { offsets in
@@ -636,6 +674,17 @@ private struct LibraryView: View {
                 }
             }
             .navigationTitle("Thư viện")
+            .sheet(item: $shareFile) { item in
+                ActivityShareSheet(items: [item.url])
+            }
+            .alert("Không thể lưu vào Ảnh", isPresented: Binding(
+                get: { shareSaveError != nil },
+                set: { if !$0 { shareSaveError = nil } }
+            )) {
+                Button("Đóng", role: .cancel) { shareSaveError = nil }
+            } message: {
+                Text(shareSaveError ?? "Đã xảy ra lỗi.")
+            }
             .sheet(isPresented: $showingAddVaultApp) {
                 AddVaultAppSheet { name, bundleID, launchURL, appStoreURL in
                     appVault.add(name: name, bundleIdentifier: bundleID, launchURL: launchURL, appStoreURL: appStoreURL)
@@ -1686,5 +1735,58 @@ private struct EmbeddedBrowser: UIViewRepresentable {
 
     final class Coordinator {
         var reloadToken = UUID()
+    }
+}
+
+
+private struct ShareableFile: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct ActivityShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+private func isPhotoFile(_ url: URL) -> Bool {
+    ["jpg", "jpeg", "png", "heic", "gif", "webp", "tiff", "bmp"].contains(url.pathExtension.lowercased())
+}
+
+private func isVideoFile(_ url: URL) -> Bool {
+    ["mov", "mp4", "m4v", "avi", "mkv"].contains(url.pathExtension.lowercased())
+}
+
+private extension LibraryView {
+    func saveMediaToPhotos(_ url: URL) {
+        guard isPhotoFile(url) || isVideoFile(url) else { return }
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else {
+                DispatchQueue.main.async {
+                    shareSaveError = "Ứng dụng chưa được cấp quyền thêm ảnh/video vào thư viện Ảnh. Hãy cấp quyền trong Cài đặt iPhone."
+                }
+                return
+            }
+            PHPhotoLibrary.shared().performChanges {
+                if isVideoFile(url) {
+                    PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+                } else {
+                    PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
+                }
+            } completionHandler: { success, error in
+                DispatchQueue.main.async {
+                    if success {
+                        errorMessage = nil
+                    } else {
+                        shareSaveError = error?.localizedDescription ?? "Không thể ghi tệp vào thư viện Ảnh."
+                    }
+                }
+            }
+        }
     }
 }
