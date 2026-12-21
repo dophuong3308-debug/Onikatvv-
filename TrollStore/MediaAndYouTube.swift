@@ -895,7 +895,7 @@ private struct YouTubeQualitySettingsSheet: View {
                         onApply(preferredQuality)
                         dismiss()
                     } label: {
-                        Label("Áp dụng chất lượng", systemImage: "checkmark.circle.fill")
+                        Label("Áp dụng độ phân giải", systemImage: "checkmark.circle.fill")
                             .frame(maxWidth: .infinity)
                     }
                 }
