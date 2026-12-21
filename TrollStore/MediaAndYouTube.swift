@@ -133,19 +133,29 @@ final class YouTubeAnalyticsModel: NSObject, ObservableObject, ASWebAuthenticati
     }
 
     func connectAndLoad() async {
+        await connectAndLoad(prompt: "select_account")
+    }
+
+    func connectAndLoad(prompt: String) async {
         guard YouTubeOAuthConfig.isConfigured else {
-            status = "Cần cấu hình Google iOS OAuth Client ID trong mã nguồn và URL Scheme trước khi đăng nhập."
+            status = "Chưa thể đăng nhập: cần cấu hình Google iOS OAuth Client ID và URL Scheme của ứng dụng."
             return
         }
         isBusy = true
         defer { isBusy = false }
         do {
-            let refreshToken = try await authorizationCodeFlow()
+            let refreshToken = try await authorizationCodeFlow(prompt: prompt)
             KeychainTokenStore.save(refreshToken, account: "youtube.refresh")
             try await loadAnalytics()
         } catch {
             status = "Không thể kết nối: \(error.localizedDescription)"
         }
+    }
+
+    func openGoogleAccountCreation() {
+        guard let url = URL(string: "https://accounts.google.com/signup") else { return }
+        UIApplication.shared.open(url)
+        status = "Đã mở trang đăng ký chính thức của Google. Sau khi tạo tài khoản, quay lại đây và chọn đăng nhập Google."
     }
 
     func refresh() async {
@@ -162,7 +172,7 @@ final class YouTubeAnalyticsModel: NSObject, ObservableObject, ASWebAuthenticati
         status = "Đã ngắt kết nối YouTube."
     }
 
-    private func authorizationCodeFlow() async throws -> String {
+    private func authorizationCodeFlow(prompt: String) async throws -> String {
         let verifier = Self.randomVerifier()
         let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URLEncodedString()
         let state = UUID().uuidString
@@ -171,9 +181,9 @@ final class YouTubeAnalyticsModel: NSObject, ObservableObject, ASWebAuthenticati
             URLQueryItem(name: "client_id", value: YouTubeOAuthConfig.clientID),
             URLQueryItem(name: "redirect_uri", value: YouTubeOAuthConfig.redirectURI),
             URLQueryItem(name: "response_type", value: "code"),
-            URLQueryItem(name: "scope", value: "https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly"),
+            URLQueryItem(name: "scope", value: "https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly https://www.googleapis.com/auth/yt-analytics-monetary.readonly"),
             URLQueryItem(name: "access_type", value: "offline"),
-            URLQueryItem(name: "prompt", value: "consent"),
+            URLQueryItem(name: "prompt", value: prompt),
             URLQueryItem(name: "state", value: state),
             URLQueryItem(name: "code_challenge", value: challenge),
             URLQueryItem(name: "code_challenge_method", value: "S256")
@@ -339,7 +349,7 @@ struct YouTubeAnalyticsSection: View {
 
     var body: some View {
         Section("YouTube • Doanh thu") {
-            Label("Kết nối an toàn qua Google OAuth", systemImage: "play.rectangle.fill")
+            Label("Kết nối tài khoản Google", systemImage: "person.crop.circle.badge.checkmark")
                 .font(.subheadline.weight(.semibold))
             if let channelName = model.channelName {
                 Text("Kênh: \(channelName)")
@@ -355,24 +365,56 @@ struct YouTubeAnalyticsSection: View {
             }
             Text(model.status)
                 .font(.caption).foregroundStyle(.secondary)
-            Button {
-                Task { await model.connectAndLoad() }
-            } label: {
-                Label(model.isBusy ? "Đang kết nối…" : "Đăng nhập YouTube", systemImage: "person.crop.circle.badge.checkmark")
-            }
-            .disabled(model.isBusy)
-            if model.channelName != nil {
+
+            if model.channelName == nil {
+                Button {
+                    Task { await model.connectAndLoad(prompt: "select_account") }
+                } label: {
+                    Label("Chọn tài khoản Google có sẵn", systemImage: "person.crop.circle")
+                }
+                .disabled(model.isBusy)
+
+                Button {
+                    Task { await model.connectAndLoad(prompt: "select_account") }
+                } label: {
+                    Label("Đăng nhập bằng email / tài khoản khác", systemImage: "envelope")
+                }
+                .disabled(model.isBusy)
+
+                Button {
+                    model.openGoogleAccountCreation()
+                } label: {
+                    Label("Đăng ký tài khoản Google mới", systemImage: "person.badge.plus")
+                }
+                .disabled(model.isBusy)
+
+                Button {
+                    Task { await model.connectAndLoad(prompt: "select_account") }
+                } label: {
+                    Label("Thêm tài khoản Google khác", systemImage: "person.crop.circle.badge.plus")
+                }
+                .disabled(model.isBusy)
+            } else {
                 Button("Làm mới số liệu") { Task { await model.refresh() } }
                     .disabled(model.isBusy)
+                Button("Kết nối tài khoản Google khác") {
+                    Task { await model.connectAndLoad(prompt: "select_account") }
+                }
+                .disabled(model.isBusy)
                 Button("Ngắt kết nối", role: .destructive) { model.disconnect() }
             }
-            Text("Cần tạo Google OAuth Client ID loại iOS, bật YouTube Data API và YouTube Analytics API, rồi thay ID/URL Scheme placeholder trong project. Chỉ tài khoản có quyền truy cập Analytics mới xem được số liệu.")
+
+            if model.isBusy {
+                ProgressView("Đang kết nối Google…")
+            }
+            Text("Mọi thao tác đăng nhập, mật khẩu và xác minh hai bước đều diễn ra trên trang chính thức của Google. Ứng dụng không thu thập mật khẩu. Google có thể hiển thị bộ chọn tài khoản hoặc yêu cầu nhập email, mật khẩu và xác minh tùy trạng thái phiên.")
+                .font(.caption2).foregroundStyle(.secondary)
+            Text("Cần cấu hình Google iOS OAuth Client ID và URL Scheme thật; bật YouTube Data API v3 cùng YouTube Analytics API. Chỉ tài khoản có quyền truy cập Analytics mới xem được số liệu.")
                 .font(.caption2).foregroundStyle(.secondary)
         }
         .task { await model.refresh() }
     }
 }
-
 
 struct YouTubeWebViewSection: View {
     @State private var showingBrowser = false
