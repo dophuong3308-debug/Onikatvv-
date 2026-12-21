@@ -38,6 +38,15 @@ The default per-account quota is **100 GiB (107,374,182,400 bytes)**. This is a 
 
 See [backend/README.md](backend/README.md) for API routes and deployment details.
 
+## App identity and source attribution
+
+The iOS app declares version **1.0.0 (build 104)** in its bundle metadata. In the Project tab, users can open the canonical GitHub repository, public release page, and commit history:
+- Source repository: https://github.com/dophuong3308-debug/Onikatvv-
+- Public releases: https://github.com/dophuong3308-debug/Onikatvv-/releases/latest
+- Change history: https://github.com/dophuong3308-debug/Onikatvv-/commits/main/
+
+These links identify the source project; they are not an Apple signing certificate or a guarantee that an IPA is signed or trusted by iOS.
+
 ## Public downloads
 
 - **iOS IPA (unsigned):** [Download the latest public iOS release](https://github.com/dophuong3308-debug/Onikatvv-/releases/latest) — sign with a valid certificate and provisioning profile before installation.
