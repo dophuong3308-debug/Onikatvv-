@@ -1714,13 +1714,26 @@ private struct BrowserHubView: View {
     }
 
     private func openSafari() {
-        UIApplication.shared.open(currentURL)
+        guard var components = URLComponents(url: currentURL, resolvingAgainstBaseURL: false) else {
+            UIApplication.shared.open(currentURL)
+            return
+        }
+        components.scheme = currentURL.scheme?.lowercased() == "http" ? "x-safari-http" : "x-safari-https"
+        guard let safariURL = components.url else {
+            UIApplication.shared.open(currentURL)
+            return
+        }
+        UIApplication.shared.open(safariURL, options: [:]) { success in
+            if !success { UIApplication.shared.open(currentURL) }
+        }
     }
 
     private func openChrome() {
-        let target = currentURL.absoluteString
-        let encoded = target.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? target
-        guard let chromeURL = URL(string: "googlechrome://\(encoded)") else {
+        var components = URLComponents()
+        components.scheme = "googlechrome"
+        components.host = "navigate"
+        components.queryItems = [URLQueryItem(name: "url", value: currentURL.absoluteString)]
+        guard let chromeURL = components.url else {
             showChromeNotice = true
             return
         }
@@ -1784,7 +1797,19 @@ private struct ActivityShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        // UIActivityViewController must have a valid popover anchor on iPad.
+        if let popover = controller.popoverPresentationController {
+            popover.sourceView = controller.view
+            popover.sourceRect = CGRect(
+                x: controller.view.bounds.midX,
+                y: controller.view.bounds.midY,
+                width: 0,
+                height: 0
+            )
+            popover.permittedArrowDirections = []
+        }
+        return controller
     }
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
