@@ -843,6 +843,13 @@ private struct YouTubeQualitySettingsSheet: View {
     let onApply: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @AppStorage("youtube.preferredQuality") private var preferredQuality = "auto"
+    @AppStorage("youtube.preferredFPS") private var preferredFPS = "60"
+
+    private let frameRates = [
+        ("30", "30 FPS • Tiết kiệm dữ liệu"),
+        ("60", "60 FPS • Khuyến nghị"),
+        ("120", "120 FPS • Cao nhất")
+    ]
 
     private let qualities = [
         ("auto", "Tự động (khuyến nghị)"),
@@ -867,8 +874,19 @@ private struct YouTubeQualitySettingsSheet: View {
                     }
                     .pickerStyle(.inline)
                 }
+                Section("Tốc độ khung hình") {
+                    Picker("Ưu tiên FPS", selection: $preferredFPS) {
+                        ForEach(frameRates.indices, id: \.self) { index in
+                            Text(frameRates[index].1).tag(frameRates[index].0)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                }
                 Section {
-                    Text("Ứng dụng sẽ thử chọn mức này trong menu chất lượng của trình phát YouTube. Chỉ những mức mà video cung cấp mới chọn được; nếu giao diện YouTube không cho phép điều khiển, hãy mở biểu tượng bánh răng trong trình phát để chọn trực tiếp.")
+                    Text("FPS đã chọn là mức ưu tiên được lưu trong ứng dụng, không phải lệnh ép trình phát. YouTube chỉ phát 30, 60 hoặc 120 FPS khi video gốc có tốc độ khung hình đó và trình phát, thiết bị, mạng đều hỗ trợ. 120 FPS không được hỗ trợ cho mọi video; ứng dụng không thể biến video 30/60 FPS thành 120 FPS thật.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text("Độ phân giải được ứng dụng thử chọn trong menu chất lượng của YouTube. Nếu YouTube không cho phép điều khiển từ bên ngoài, hãy chọn trực tiếp trong biểu tượng bánh răng của trình phát.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
