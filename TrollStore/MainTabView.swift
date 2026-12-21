@@ -1371,6 +1371,8 @@ private struct ProjectView: View {
                 FaceIDSettingsSection()
                 Section("Dự án") {
                     LabeledContent("Tên", value: "Troll Store VIP All-in-One")
+                    LabeledContent("Phiên bản", value: "1.0.0")
+                    LabeledContent("Build", value: "105")
                     LabeledContent("Nền tảng", value: "iOS 16 trở lên")
                     LabeledContent("Gói", value: "IPA · TIPA · TAR · ZIP")
                 }
