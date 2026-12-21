@@ -861,8 +861,8 @@ private struct YouTubeQualitySettingsSheet: View {
             Form {
                 Section("Chất lượng phát") {
                     Picker("Độ phân giải", selection: $preferredQuality) {
-                        ForEach(qualities, id: \.0) { item in
-                            Text(item.1).tag(item.0)
+                        ForEach(qualities.indices, id: \.self) { index in
+                            Text(qualities[index].1).tag(qualities[index].0)
                         }
                     }
                     .pickerStyle(.inline)
