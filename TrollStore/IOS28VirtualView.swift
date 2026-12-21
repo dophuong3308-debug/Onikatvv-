@@ -63,29 +63,30 @@ struct IOS28VirtualView: View {
 
                 VStack(spacing: 0) {
                     deviceStatusBar
-                    Spacer(minLength: 6)
-                    if showingControlCenter {
-                        controlCenter
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                    } else if showingAppSwitcher {
-                        appSwitcher
-                            .transition(.scale.combined(with: .opacity))
-                    } else if showingAppLibrary {
-                        appLibrary
-                            .transition(.opacity)
-                    } else if let appID = activeApp {
-                        appWindow(appID)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    } else {
-                        homeScreen
-                            .transition(.opacity)
+                    Group {
+                        if showingControlCenter {
+                            controlCenter
+                                .transition(.move(edge: .top).combined(with: .opacity))
+                        } else if showingAppSwitcher {
+                            appSwitcher
+                                .transition(.scale.combined(with: .opacity))
+                        } else if showingAppLibrary {
+                            appLibrary
+                                .transition(.opacity)
+                        } else if let appID = activeApp {
+                            appWindow(appID)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        } else {
+                            homeScreen
+                                .transition(.opacity)
+                        }
                     }
-                    Spacer(minLength: 6)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, minHeight: 0)
                     bottomDock
                 }
-                .padding(.horizontal, 4)
-                .padding(.top, 4)
-                .padding(.bottom, 4)
+                .padding(.horizontal, 8)
+                .padding(.top, 6)
+                .padding(.bottom, 16)
 
                 dynamicIsland
                     .frame(maxHeight: .infinity, alignment: .top)
@@ -109,7 +110,7 @@ struct IOS28VirtualView: View {
                 Text("Chỉ đặt lại môi trường mô phỏng. Dữ liệu ở các khu vực khác của Troll Store không bị xóa.")
             }
         }
-        .navigationTitle("iOS 28 Virtual")
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -152,43 +153,48 @@ struct IOS28VirtualView: View {
     }
 
     private var homeScreen: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 1) {
-                Text(Date.now.formatted(.dateTime.weekday(.wide)))
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.85))
-                Text(Date.now.formatted(.dateTime.day()))
-                    .font(.system(size: 62, weight: .light, design: .rounded))
-                    .foregroundStyle(.white)
-                Text("iPhone 18 Pro Max")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.65))
-            }
-            .padding(.top, 22)
-            .padding(.bottom, 18)
-
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 15), count: 4), spacing: 22) {
-                ForEach(visibleApps) { app in
-                    appIcon(app)
+        ScrollView(.vertical) {
+            VStack(spacing: 0) {
+                VStack(spacing: 2) {
+                    Text("iOS 28 Virtual")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.72))
+                    Text(Date.now.formatted(.dateTime.weekday(.wide)))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.85))
+                    Text(Date.now.formatted(.dateTime.day()))
+                        .font(.system(size: 38, weight: .light, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("iPhone 18 Pro Max")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.65))
                 }
-            }
-            .padding(.horizontal, 5)
+                .padding(.top, 8)
+                .padding(.bottom, 14)
 
-            Spacer(minLength: 10)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 14) {
+                    ForEach(visibleApps) { app in
+                        appIcon(app)
+                    }
+                }
+                .padding(.horizontal, 3)
 
-            Button {
-                withAnimation { showingAppLibrary = true }
-            } label: {
-                Label("Thư viện ứng dụng", systemImage: "square.grid.2x2")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(.ultraThinMaterial, in: Capsule())
+                Button {
+                    withAnimation { showingAppLibrary = true }
+                } label: {
+                    Label("Thư viện ứng dụng", systemImage: "square.grid.2x2")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(.ultraThinMaterial, in: Capsule())
+                }
+                .padding(.top, 14)
+                .padding(.bottom, 12)
             }
-            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .scrollIndicators(.hidden)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 35)
@@ -206,9 +212,9 @@ struct IOS28VirtualView: View {
         } label: {
             VStack(spacing: 6) {
                 Image(systemName: app.symbol)
-                    .font(.system(size: 29, weight: .semibold))
+                    .font(.system(size: 25, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 64, height: 64)
+                    .frame(width: 54, height: 54)
                     .background(
                         LinearGradient(colors: [app.tint, app.tint.opacity(0.72)], startPoint: .topLeading, endPoint: .bottomTrailing),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -216,7 +222,7 @@ struct IOS28VirtualView: View {
                     .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.18), lineWidth: 0.8))
                     .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
                 Text(app.title)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.white)
                     .lineLimit(1)
             }
@@ -231,7 +237,7 @@ struct IOS28VirtualView: View {
                     Image(systemName: app.symbol)
                         .font(.system(size: 21, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 48, height: 48)
+                        .frame(width: 42, height: 42)
                         .background(app.tint.gradient, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                 }
                 .buttonStyle(.plain)
@@ -247,12 +253,12 @@ struct IOS28VirtualView: View {
                 Image(systemName: "square.stack.3d.up.fill")
                     .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 43, height: 48)
+                    .frame(width: 40, height: 42)
                     .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 15))
             }
             .accessibilityLabel("Đa nhiệm")
         }
-        .padding(9)
+        .padding(7)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 23).stroke(.white.opacity(0.18), lineWidth: 1))
         .padding(.bottom, 4)
