@@ -3,6 +3,7 @@ import PhotosUI
 import WebKit
 import UIKit
 import UniformTypeIdentifiers
+import AVKit
 
 private enum StoreTab: String, CaseIterable {
     case library = "Thư viện"
@@ -271,6 +272,10 @@ private struct LibraryView: View {
     @State private var searchText = ""
     @State private var selectedPhotos: [PhotosPickerItem] = []
     @State private var selectedVideos: [PhotosPickerItem] = []
+    @State private var showingAudioImporter = false
+    @State private var showingVideoPlayer = false
+    @State private var selectedVideoURL: URL?
+    @StateObject private var audioPlayback = AudioPlaybackModel()
     @State private var showingImageSearch = false
     @State private var imageSearchQuery = ""
     @State private var errorMessage: String?
@@ -281,6 +286,10 @@ private struct LibraryView: View {
 
     private var videoFiles: [URL] {
         store.files.filter { ["mov", "mp4", "m4v", "avi", "mkv"].contains($0.pathExtension.lowercased()) }
+    }
+
+    private var audioFiles: [URL] {
+        store.files.filter { ["mp3", "m4a", "aac", "wav", "aiff", "caf", "flac"].contains($0.pathExtension.lowercased()) }
     }
     @AppStorage("SigningServerEnabled") private var signingServerEnabled = true
     @AppStorage("SigningGitHubEnabled") private var signingGitHubEnabled = true
@@ -484,8 +493,14 @@ private struct LibraryView: View {
                     } else {
                         ForEach(videoFiles, id: \.absoluteString) { url in
                             HStack(spacing: 12) {
-                                Image(systemName: "video.fill")
-                                    .font(.title2).foregroundStyle(.purple).frame(width: 30)
+                                Button {
+                                    selectedVideoURL = url
+                                    showingVideoPlayer = true
+                                } label: {
+                                    Image(systemName: "play.rectangle.fill")
+                                        .font(.title2).foregroundStyle(.purple).frame(width: 30)
+                                }
+                                .accessibilityLabel("Phát video \(url.lastPathComponent)")
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(url.lastPathComponent).lineLimit(1)
                                     Text(fileSize(url)).font(.caption).foregroundStyle(.secondary)
@@ -499,6 +514,9 @@ private struct LibraryView: View {
                         }
                     }
                 }
+
+                AudioPlaybackSection(files: audioFiles, playback: audioPlayback)
+                YouTubeAnalyticsSection()
 
                 Section("Tệp đã nhập") {
                     if visibleFiles.isEmpty {
@@ -579,11 +597,16 @@ private struct LibraryView: View {
                         Image(systemName: "video.badge.plus")
                     }
                     .accessibilityLabel("Thêm nhiều video từ Photos")
+                    Button { showingAudioImporter = true } label: { Image(systemName: "music.note") }
+                        .accessibilityLabel("Thêm nhạc")
                     Button { showingImageSearch = true } label: { Image(systemName: "magnifyingglass") }
                         .accessibilityLabel("Tìm ảnh trên Google")
                     Button { showingImporter = true } label: { Image(systemName: "plus") }
                         .accessibilityLabel("Nhập tệp")
                 }
+            }
+            .sheet(isPresented: $showingVideoPlayer) {
+                if let selectedVideoURL { VideoPlaybackSheet(url: selectedVideoURL) }
             }
             .sheet(isPresented: $showingImageSearch) {
                 ImageSearchSheet(query: $imageSearchQuery)
@@ -632,6 +655,15 @@ private struct LibraryView: View {
                     }
                     selectedVideos = []
                     errorMessage = failures.isEmpty ? nil : "Đã lưu \(savedCount)/\(items.count) video. Lỗi: \(failures.first ?? "Không rõ nguyên nhân")"
+                }
+            }
+            .fileImporter(isPresented: $showingAudioImporter, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
+                switch result {
+                case .success(let urls):
+                    do { try store.importFiles(urls) }
+                    catch { errorMessage = error.localizedDescription }
+                case .failure(let error):
+                    errorMessage = error.localizedDescription
                 }
             }
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: allowedTypes, allowsMultipleSelection: true) { result in
