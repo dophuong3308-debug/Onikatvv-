@@ -1400,7 +1400,7 @@ private struct ImageSearchSheet: View {
 
 private struct GoogleSearchSheet: View {
     @Binding var query: String
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @State private var submittedQuery = ""
 
     var body: some View {
