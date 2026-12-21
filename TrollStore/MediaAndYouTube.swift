@@ -1052,6 +1052,10 @@ private struct YouTubeQualitySettingsSheet: View {
 private struct YouTubeWebEditorSheet: View {
     let onApply: (String, String, String) -> Void
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("youtube.ui.topBarVisible") private var topBarVisible = true
+    @AppStorage("youtube.ui.bottomBarVisible") private var bottomBarVisible = true
+    @AppStorage("youtube.ui.barOpacity") private var barOpacity = 0.88
+    @AppStorage("youtube.ui.iconScale") private var iconScale = 1.0
     @AppStorage("youtube.webEditor.html") private var html = "<div class=\"my-youtube-banner\">Không gian tùy chỉnh của tôi</div>"
     @AppStorage("youtube.webEditor.css") private var css = ".my-youtube-banner { padding: 12px; margin: 10px; border-radius: 14px; background: #202020; color: white; font-weight: 600; }"
     @AppStorage("youtube.webEditor.javascript") private var javascript = "// JavaScript tùy chỉnh chạy trong trang YouTube hiện tại.\nconsole.log('YouTube Web Editor 21.50.4');"
