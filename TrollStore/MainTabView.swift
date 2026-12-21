@@ -278,6 +278,8 @@ private struct LibraryView: View {
     @StateObject private var audioPlayback = AudioPlaybackModel()
     @State private var showingImageSearch = false
     @State private var imageSearchQuery = ""
+    @State private var showingGoogleSearch = false
+    @State private var googleSearchQuery = ""
     @State private var errorMessage: String?
 
     private var imageFiles: [URL] {
@@ -341,28 +343,41 @@ private struct LibraryView: View {
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 4)
-                        Button {
-                            selectedVaultApp = app
+                        Menu {
+                            Button {
+                                selectedVaultApp = app
+                            } label: {
+                                Label("Mở chi tiết / dữ liệu", systemImage: "folder")
+                            }
+                            if let appStoreURL = app.appStoreURL, !appStoreURL.isEmpty {
+                                Button {
+                                    if let url = URL(string: appStoreURL) { UIApplication.shared.open(url) }
+                                } label: {
+                                    Label("Mở trang App Store", systemImage: "app.store")
+                                }
+                            }
+                            if !app.launchURL.isEmpty {
+                                Button {
+                                    if let url = URL(string: app.launchURL) { UIApplication.shared.open(url) }
+                                } label: {
+                                    Label("Mở ứng dụng", systemImage: "arrow.up.forward.app")
+                                }
+                            }
+                            Button(role: .destructive) {
+                                appVault.remove(app.id)
+                            } label: {
+                                Label("Xóa khỏi Thư viện", systemImage: "trash")
+                            }
                         } label: {
-                            Image(systemName: "arrow.up.forward.app")
-                                .font(.subheadline.weight(.semibold))
+                            Image(systemName: "ellipsis.circle")
+                                .font(.title3)
+                                .frame(width: 36, height: 36)
+                                .contentShape(Rectangle())
                         }
-                        .accessibilityLabel("Mở dữ liệu ứng dụng \(app.name)")
+                        .accessibilityLabel("Tùy chọn ứng dụng \(app.name)")
                     }
                     .contentShape(Rectangle())
                     .onTapGesture { selectedVaultApp = app }
-                    .contextMenu {
-                        Button {
-                            selectedVaultApp = app
-                        } label: {
-                            Label("Mở dữ liệu", systemImage: "folder")
-                        }
-                        Button(role: .destructive) {
-                            appVault.remove(app.id)
-                        } label: {
-                            Label("Xóa khỏi Thư viện", systemImage: "trash")
-                        }
-                    }
                 }
             }
             Text("Nhấn giữ một ứng dụng trong Thư viện để xóa. Đây là kho ứng dụng/dữ liệu độc lập; iOS không cho phép ứng dụng này tự lấy hoặc chạy mọi app đã cài trên Màn hình chính.")
@@ -516,6 +531,7 @@ private struct LibraryView: View {
                 }
 
                 AudioPlaybackSection(files: audioFiles, playback: audioPlayback)
+                YouTubeWebViewSection()
                 YouTubeAnalyticsSection()
 
                 Section("Tệp đã nhập") {
@@ -561,8 +577,8 @@ private struct LibraryView: View {
             }
             .navigationTitle("Thư viện")
             .sheet(isPresented: $showingAddVaultApp) {
-                AddVaultAppSheet { name, bundleID, launchURL in
-                    appVault.add(name: name, bundleIdentifier: bundleID, launchURL: launchURL)
+                AddVaultAppSheet { name, bundleID, launchURL, appStoreURL in
+                    appVault.add(name: name, bundleIdentifier: bundleID, launchURL: launchURL, appStoreURL: appStoreURL)
                 }
             }
             .sheet(item: $selectedVaultApp) { app in
@@ -597,12 +613,36 @@ private struct LibraryView: View {
                         Image(systemName: "video.badge.plus")
                     }
                     .accessibilityLabel("Thêm nhiều video từ Photos")
-                    Button { showingAudioImporter = true } label: { Image(systemName: "music.note") }
-                        .accessibilityLabel("Thêm nhạc")
-                    Button { showingImageSearch = true } label: { Image(systemName: "magnifyingglass") }
-                        .accessibilityLabel("Tìm ảnh trên Google")
-                    Button { showingImporter = true } label: { Image(systemName: "plus") }
-                        .accessibilityLabel("Nhập tệp")
+                    Menu {
+                        Button {
+                            showingGoogleSearch = true
+                        } label: {
+                            Label("Tìm kiếm Google", systemImage: "magnifyingglass")
+                        }
+                        Button {
+                            showingImageSearch = true
+                        } label: {
+                            Label("Tìm ảnh Google", systemImage: "photo")
+                        }
+                        Button {
+                            showingAudioImporter = true
+                        } label: {
+                            Label("Thêm nhạc", systemImage: "music.note")
+                        }
+                        Button {
+                            showingImporter = true
+                        } label: {
+                            Label("Nhập tệp", systemImage: "square.and.arrow.down")
+                        }
+                        Button {
+                            showingAddVaultApp = true
+                        } label: {
+                            Label("Thêm ứng dụng", systemImage: "app.badge.plus")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel("Thêm và tìm kiếm")
                 }
             }
             .sheet(isPresented: $showingVideoPlayer) {
@@ -610,6 +650,9 @@ private struct LibraryView: View {
             }
             .sheet(isPresented: $showingImageSearch) {
                 ImageSearchSheet(query: $imageSearchQuery)
+            }
+            .sheet(isPresented: $showingGoogleSearch) {
+                GoogleSearchSheet(query: $googleSearchQuery)
             }
             .onChange(of: selectedPhotos) { items in
                 guard !items.isEmpty else { return }
