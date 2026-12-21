@@ -932,7 +932,7 @@ private struct CloudView: View {
     @StateObject private var googleSignIn = CloudGoogleSignIn()
     @State private var files: [CloudFile] = []
     @State private var usedBytes: Int64 = 0
-    @State private var quotaBytes: Int64 = 100 * 1024 * 1024 * 1024
+    @State private var quotaBytes: Int64 = 99_999_000_000
     @State private var status = "Nhập địa chỉ máy chủ Cloud để kết nối bằng Google."
     @State private var isBusy = false
     @State private var showingImporter = false
@@ -996,7 +996,7 @@ private struct CloudView: View {
                             HStack {
                                 Label("Đã sử dụng", systemImage: "externaldrive.fill")
                                 Spacer()
-                                Text(ByteCountFormatter.string(fromByteCount: safeUsed, countStyle: .file))
+                                Text(String(format: "%.3f GB · %.1f MB", Double(safeUsed) / 1_000_000_000, Double(safeUsed) / 1_000_000))
                                     .font(.headline).monospacedDigit()
                             }
                             ProgressView(value: usage)
@@ -1004,10 +1004,10 @@ private struct CloudView: View {
                             HStack {
                                 Text(String(format: "%.2f%% đã sử dụng", usage * 100))
                                 Spacer()
-                                Text("Còn \(ByteCountFormatter.string(fromByteCount: remainingBytes, countStyle: .file))")
+                                Text(String(format: "Còn %.3f GB · %.1f MB", Double(remainingBytes) / 1_000_000_000, Double(remainingBytes) / 1_000_000))
                             }
                             .font(.caption).foregroundStyle(.secondary)
-                            Text("Hạn mức do máy chủ Cloud cấp: \(ByteCountFormatter.string(fromByteCount: safeQuota, countStyle: .file))")
+                            Text(String(format: "Hạn mức máy chủ: %.3f GB", Double(safeQuota) / 1_000_000_000))
                                 .font(.caption2).foregroundStyle(.secondary)
                             Text("\(files.count) tệp đang được sao lưu. Có thể chọn nhiều loại tệp từ ứng dụng Tệp.")
                                 .font(.caption).foregroundStyle(.secondary)
@@ -1062,7 +1062,7 @@ private struct CloudView: View {
                     Text(status).font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
-                    Text("Dung lượng thực tế và hạn mức sao lưu do máy chủ Cloud cùng kho lưu trữ bên ngoài cấp. Mục tiêu thiết kế là 99.999 GB, nhưng chưa thể hiển thị hoặc sử dụng hạn mức này cho đến khi backend và kho lưu trữ có đủ dung lượng được triển khai. Tệp được chọn từ ứng dụng Tệp sẽ được tải lên máy chủ; thao tác này cần kết nối Internet.")
+                    Text("Dung lượng thực tế và hạn mức sao lưu do máy chủ Cloud cùng kho lưu trữ bên ngoài cấp. Mục tiêu thiết kế là 99.999 GB, nhưng chưa thể hiển thị hoặc sử dụng hạn mức này cho đến khi backend và kho lưu trữ có đủ dung lượng được triển khai. Tệp được nén trước khi tải lên kho lưu trữ từ xa; khi khôi phục, máy chủ tự giải nén để trả lại tệp gốc. Hạn mức 99.999 GB là quota logic do máy chủ kiểm soát, không phải cam kết dung lượng miễn phí từ nhà cung cấp.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
