@@ -338,6 +338,7 @@ private struct LibraryView: View {
     @State private var googleSearchQuery = ""
     @State private var errorMessage: String?
     @State private var shareFile: ShareableFile?
+    @State private var exportFile: ExportableFile?
     @State private var shareSaveError: String?
 
     private var imageFiles: [URL] {
@@ -561,6 +562,11 @@ private struct LibraryView: View {
                                             Label("Chia sẻ tệp", systemImage: "square.and.arrow.up")
                                         }
                                         Button {
+                                            exportFile = ExportableFile(url: url)
+                                        } label: {
+                                            Label("Lưu vào Tệp", systemImage: "folder.badge.plus")
+                                        }
+                                        Button {
                                             saveMediaToPhotos(url)
                                         } label: {
                                             Label("Lưu vào Ảnh", systemImage: "photo.badge.arrow.down")
@@ -600,6 +606,11 @@ private struct LibraryView: View {
                                         shareFile = ShareableFile(url: url)
                                     } label: {
                                         Label("Chia sẻ video", systemImage: "square.and.arrow.up")
+                                    }
+                                    Button {
+                                        exportFile = ExportableFile(url: url)
+                                    } label: {
+                                        Label("Lưu video vào Tệp", systemImage: "folder.badge.plus")
                                     }
                                     Button {
                                         saveMediaToPhotos(url)
@@ -647,6 +658,11 @@ private struct LibraryView: View {
                                     } label: {
                                         Label("Chia sẻ tệp", systemImage: "square.and.arrow.up")
                                     }
+                                    Button {
+                                        exportFile = ExportableFile(url: url)
+                                    } label: {
+                                        Label("Lưu vào Tệp", systemImage: "folder.badge.plus")
+                                    }
                                     if isPhotoFile(url) || isVideoFile(url) {
                                         Button {
                                             saveMediaToPhotos(url)
@@ -676,6 +692,9 @@ private struct LibraryView: View {
             .navigationTitle("Thư viện")
             .sheet(item: $shareFile) { item in
                 ActivityShareSheet(items: [item.url])
+            }
+            .sheet(item: $exportFile) { item in
+                DocumentExportPicker(url: item.url)
             }
             .alert("Không thể lưu vào Ảnh", isPresented: Binding(
                 get: { shareSaveError != nil },
@@ -1745,6 +1764,22 @@ private struct ShareableFile: Identifiable {
 }
 
 // UIKit activity controller avoids URL ShareLink's blank presentation for local documents.
+
+private struct ExportableFile: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct DocumentExportPicker: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+}
+
 private struct ActivityShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 
