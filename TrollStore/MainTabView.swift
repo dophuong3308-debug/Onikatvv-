@@ -1744,6 +1744,7 @@ private struct ShareableFile: Identifiable {
     let url: URL
 }
 
+// UIKit activity controller avoids URL ShareLink's blank presentation for local documents.
 private struct ActivityShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 
