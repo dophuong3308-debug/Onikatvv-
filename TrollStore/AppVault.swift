@@ -73,7 +73,7 @@ final class AppVaultStore: ObservableObject {
     }
 }
 
-private struct AddVaultAppSheet: View {
+struct AddVaultAppSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var bundleID = ""
@@ -116,7 +116,7 @@ private struct AddVaultAppSheet: View {
     }
 }
 
-private struct VaultAppDataSheet: View {
+struct VaultAppDataSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State var app: AppVaultItem
     let onSave: (AppVaultItem) -> Void
