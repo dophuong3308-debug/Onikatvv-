@@ -997,7 +997,8 @@ private struct YouTubeQualitySettingsSheet: View {
         NavigationStack {
             Form {
                 Section("Độ phân giải") {
-                    ForEach(qualities, id: \.0) { item in
+                    ForEach(qualities.indices, id: \.self) { index in
+                        let item = qualities[index]
                         Button {
                             preferredQuality = item.0
                             onApply(item.0)
@@ -1016,8 +1017,8 @@ private struct YouTubeQualitySettingsSheet: View {
                 }
                 Section("Tốc độ khung hình") {
                     Picker("FPS ưu tiên", selection: $preferredFPS) {
-                        ForEach(frameRates, id: \.0) { rate in
-                            Text(rate.1).tag(rate.0)
+                        ForEach(frameRates.indices, id: \.self) { index in
+                            Text(frameRates[index].1).tag(frameRates[index].0)
                         }
                     }
                     Text("FPS thực tế phụ thuộc video gốc, thiết bị, mạng và trình phát YouTube. Cài đặt này không thể ép video 30 FPS thành 60 hoặc 120 FPS.")
