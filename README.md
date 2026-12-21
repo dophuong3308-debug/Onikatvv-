@@ -1,6 +1,6 @@
 # Troll Store ( VIP PRO IPA , TIPA , TAR OR ZIP )
 
-SwiftUI iOS 16+ app generated with XcodeGen. Five tabs: Thư viện, BETA, VIP Admin, Cloud, Project.
+SwiftUI iOS 16+ app generated with XcodeGen. Six tabs: Thư viện, BETA, VIP Admin, Cloud, Project, and iOS 28 Ảo.
 
 ## Implemented in the source
 
