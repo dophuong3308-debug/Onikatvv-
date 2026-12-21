@@ -146,6 +146,22 @@ final class RemoteAPI: ObservableObject {
         return response
     }
 
+    func requestPasswordReset(base: String, email: String) async throws -> APIMessageResponse {
+        try await send(
+            base: base, path: "/api/auth/password-reset/request", method: "POST",
+            body: try JSONSerialization.data(withJSONObject: ["email": email]),
+            authenticated: false
+        )
+    }
+
+    func confirmPasswordReset(base: String, token: String, newPassword: String) async throws -> APIMessageResponse {
+        try await send(
+            base: base, path: "/api/auth/password-reset/confirm", method: "POST",
+            body: try JSONSerialization.data(withJSONObject: ["token": token, "password": newPassword]),
+            authenticated: false
+        )
+    }
+
     func logout() {
         TokenVault.clear()
         isAuthenticated = false
