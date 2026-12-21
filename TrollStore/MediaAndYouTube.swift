@@ -5,6 +5,7 @@ import AuthenticationServices
 import CryptoKit
 import Security
 import UIKit
+import WebKit
 
 @MainActor
 final class AudioPlaybackModel: ObservableObject {
@@ -369,5 +370,134 @@ struct YouTubeAnalyticsSection: View {
                 .font(.caption2).foregroundStyle(.secondary)
         }
         .task { await model.refresh() }
+    }
+}
+
+
+struct YouTubeWebViewSection: View {
+    @State private var showingBrowser = false
+
+    var body: some View {
+        Section("YouTube • Xem video") {
+            Label("Mở YouTube ngay trong Troll Store VIP", systemImage: "play.rectangle.fill")
+                .font(.subheadline.weight(.semibold))
+            Text("Có thể xem video công khai và tìm kiếm. Đăng nhập Google có thể bị giới hạn trong trình duyệt nhúng; dùng nút mở Safari hoặc ứng dụng YouTube nếu cần.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Button {
+                showingBrowser = true
+            } label: {
+                Label("Mở YouTube", systemImage: "play.rectangle")
+            }
+            .sheet(isPresented: $showingBrowser) {
+                YouTubeWebViewSheet()
+            }
+        }
+    }
+}
+
+private struct YouTubeWebViewSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            YouTubeEmbeddedBrowser(url: URL(string: "https://m.youtube.com")!)
+                .ignoresSafeArea(edges: .bottom)
+                .navigationTitle("YouTube")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Safari") {
+                            UIApplication.shared.open(URL(string: "https://m.youtube.com")!)
+                        }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Đóng") { dismiss() }
+                    }
+                }
+        }
+    }
+}
+
+private struct YouTubeEmbeddedBrowser: UIViewRepresentable {
+    let url: URL
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.allowsInlineMediaPlayback = true
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.allowsBackForwardNavigationGestures = true
+        webView.load(URLRequest(url: url))
+        return webView
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {}
+}
+
+struct GoogleSearchSheet: View {
+    @Binding var query: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var submittedQuery = ""
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 10) {
+                HStack {
+                    TextField("Tìm kiếm Google...", text: $query)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .onSubmit { submit() }
+                    Button("Tìm") { submit() }
+                        .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .textFieldStyle(.roundedBorder)
+                .padding(.horizontal)
+                if submittedQuery.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 32))
+                            .foregroundStyle(.secondary)
+                        Text("Tìm kiếm Google").font(.headline)
+                        Text("Nhập từ khóa để tìm kiếm trên web.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    GoogleWebSearchBrowser(query: submittedQuery)
+                }
+            }
+            .padding(.top, 10)
+            .navigationTitle("Google")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Đóng") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func submit() {
+        let value = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return }
+        submittedQuery = value
+    }
+}
+
+private struct GoogleWebSearchBrowser: UIViewRepresentable {
+    let query: String
+
+    func makeUIView(context: Context) -> WKWebView {
+        let view = WKWebView()
+        view.allowsBackForwardNavigationGestures = true
+        return view
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        guard var components = URLComponents(string: "https://www.google.com/search") else { return }
+        components.queryItems = [URLQueryItem(name: "q", value: query)]
+        guard let url = components.url, webView.url != url else { return }
+        webView.load(URLRequest(url: url))
     }
 }
