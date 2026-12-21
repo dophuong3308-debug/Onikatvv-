@@ -9,6 +9,10 @@ struct APIUser: Decodable {
     let usedBytes: Int64
 }
 
+struct APIMessageResponse: Decodable {
+    let message: String
+}
+
 struct AuthResponse: Decodable {
     let token: String
     let user: APIUser
