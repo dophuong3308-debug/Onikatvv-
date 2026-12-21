@@ -68,7 +68,6 @@ struct IOS28VirtualView: View {
                     dock
                 }
                 .padding(.bottom, 4)
-                .safeAreaPadding(.top, 2)
             }
             .confirmationDialog("Khôi phục iOS 28 Virtual?", isPresented: $showingResetConfirmation, titleVisibility: .visible) {
                 Button("Khôi phục mặc định", role: .destructive) { resetEnvironment() }
@@ -207,9 +206,9 @@ struct IOS28VirtualView: View {
                 .padding(8)
                 .background(.background)
         case "photos":
-            ContentUnavailableView("Thư viện ảnh ảo", systemImage: "photo.on.rectangle.angled", description: Text("Đây là thư viện minh họa riêng của môi trường mô phỏng."))
+            emptyVirtualApp("Thư viện ảnh ảo", symbol: "photo.on.rectangle.angled", detail: "Đây là thư viện minh họa riêng của môi trường mô phỏng.")
         case "files":
-            ContentUnavailableView("Tệp ảo", systemImage: "folder", description: Text("Các tệp thật trong Thư viện Troll Store không bị thay đổi."))
+            emptyVirtualApp("Tệp ảo", symbol: "folder", detail: "Các tệp thật trong Thư viện Troll Store không bị thay đổi.")
         case "browser":
             VStack(spacing: 10) {
                 Image(systemName: "safari.fill").font(.largeTitle).foregroundStyle(.cyan)
@@ -226,6 +225,15 @@ struct IOS28VirtualView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func emptyVirtualApp(_ title: String, symbol: String, detail: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: symbol).font(.largeTitle).foregroundStyle(.secondary)
+            Text(title).font(.headline)
+            Text(detail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .padding()
     }
 
     private var dock: some View {
