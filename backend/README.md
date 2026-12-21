@@ -7,7 +7,7 @@ Node.js 22 API with SQLite metadata and S3-compatible object storage. Production
 - Caddy listens on public ports 80/443, obtains and renews the TLS certificate, and reverse-proxies requests to the private API container.
 - The API container is not published directly to the host.
 - SQLite is stored on the persistent Docker volume `troll-store-data`.
-- Uploaded objects are stored in a private S3-compatible bucket. The recommended example is Cloudflare R2.
+- Uploaded objects are gzip-compressed on the API server before being stored in a private S3-compatible bucket. Original file size and compressed object size are tracked separately; the per-user quota counts original bytes. Restore streams the object through gzip decompression and returns the original file name and MIME type. The recommended example is Cloudflare R2.
 - Run a single API replica with this SQLite configuration. Back up the database volume separately; object storage is not a backup of SQLite metadata.
 
 ## 1. Prepare the server and domain
@@ -38,7 +38,7 @@ Edit `.env` on the server only:
 - `ADMIN_EMAIL`: the intended administrator account email.
 - `ADMIN_PASSWORD_HASH`: bcrypt hash generated locally; use a long, unique password of at least 14 characters.
 - `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`: values from the R2 setup above.
-- `USER_STORAGE_QUOTA_BYTES`: defaults to 107374182400 bytes (100 GiB) per account. This is an application quota, not storage purchased or allocated by the provider. Provider capacity, billing, and limits remain separate.
+- `USER_STORAGE_QUOTA_BYTES`: defaults to 99999000000 bytes (99.999 decimal GB) per account. This is an application quota, not storage purchased or allocated by the provider. Provider capacity, billing, and limits remain separate.
 
 Generate the admin hash without placing the password in shell history:
 
@@ -78,7 +78,7 @@ Set the app's API base URL to the deployed `PUBLIC_BASE_URL` (including `https:/
 - Passwords are hashed with bcrypt (cost 12); API tokens are signed JWTs with a 12-hour expiry.
 - Admin credentials are provisioned only through environment variables. No default admin password is embedded.
 - Rate limits, Helmet headers, owner-scoped file queries, upload size limits, and per-account quota enforcement are enabled.
-- Each account has a default quota of 107,374,182,400 bytes (100 GiB). This is not a purchased or provisioned storage allocation.
+- Each account has a default logical quota of 99,999,000,000 bytes (99.999 decimal GB). Upload quota is counted using the original file size, not the compressed object size. This is not a purchased or provisioned storage allocation.
 - Actual storage capacity, availability, retention, backups, and cost depend on the server and S3 provider/account.
 - The SQLite Docker volume must be backed up separately. Protect the server, `.env`, Docker host, and provider account.
 - This deployment has not been performed until a real server, domain, DNS, firewall, R2 bucket, and credentials are configured.
@@ -102,7 +102,7 @@ Google and Apple endpoints verify signed provider tokens server-side. Only verif
 - `GET /api/vip/status` user Bearer token
 - `GET /api/cloud/files` Bearer token
 - `POST /api/cloud/upload` multipart field `file`, Bearer token
-- `GET /api/cloud/files/:id/download` Bearer token (returns a 120-second signed URL)
+- `GET /api/cloud/files/:id/download` Bearer token (returns a short-lived signed URL to the stored object; compressed backups remain gzip data)\n- `GET /api/cloud/files/:id/restore` Bearer token (streams the original, transparently decompressed file)
 - `DELETE /api/cloud/files/:id` Bearer token
 
 The API does not expose admin registration. Admin role is assigned only to the configured `ADMIN_EMAIL` at startup.
