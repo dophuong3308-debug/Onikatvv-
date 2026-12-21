@@ -51,7 +51,9 @@ npm run admin-hash
 unset ADMIN_PASSWORD
 ```
 
-Copy the printed bcrypt hash into `.env` as `ADMIN_PASSWORD_HASH`. Keep `.env` private; it is excluded from version control.\n\nFor password recovery, configure an SMTP account and set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM`. Set `PASSWORD_RESET_URL` to an HTTPS page that can accept the `token` query parameter and display it for entry in the app. Reset links expire after 30 minutes and are single-use. SMTP credentials must remain on the server and must never be committed to GitHub.
+Copy the printed bcrypt hash into `.env` as `ADMIN_PASSWORD_HASH`. Keep `.env` private; it is excluded from version control.
+
+For password recovery, configure an SMTP account and set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM`. Set `PASSWORD_RESET_URL` to an HTTPS page that can accept the `token` query parameter and display it for entry in the app. Reset links expire after 30 minutes and are single-use. SMTP credentials must remain on the server and must never be committed to GitHub.
 
 ## 4. Start and verify
 
@@ -85,7 +87,9 @@ Set the app's API base URL to the deployed `PUBLIC_BASE_URL` (including `https:/
 
 - `GET /health`
 - `POST /api/auth/register` JSON `{email,password}` (password 12–128 chars)
-- `POST /api/auth/login` JSON `{email,password}`\n- `POST /api/auth/password-reset/request` JSON `{email}` (requires SMTP configuration; generic response prevents account enumeration)\n- `POST /api/auth/password-reset/confirm` JSON `{token,password}` (12–128 character password; one-time 30-minute token)
+- `POST /api/auth/login` JSON `{email,password}`
+- `POST /api/auth/password-reset/request` JSON `{email}` (requires SMTP configuration; generic response prevents account enumeration)
+- `POST /api/auth/password-reset/confirm` JSON `{token,password}` (12–128 character password; one-time 30-minute token)
 - `POST /api/auth/google` JSON `{idToken}` (verified Google ID token; set `GOOGLE_CLIENT_IDS`)
 - `POST /api/auth/apple` JSON `{idToken}` (verified Apple identity token; set `APPLE_CLIENT_IDS`)
 
