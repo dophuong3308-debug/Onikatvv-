@@ -268,7 +268,6 @@ private struct LibraryView: View {
     @State private var selectedVaultApp: AppVaultItem?
     @State private var appVaultError: String?
     @State private var showingImporter = false
-    @State private var showingPasswordReset = false
     @State private var searchText = ""
     @State private var selectedPhotos: [PhotosPickerItem] = []
     @State private var selectedVideos: [PhotosPickerItem] = []
@@ -1019,9 +1018,7 @@ private struct AdminView: View {
 private struct CloudView: View {
     @AppStorage("CloudAddress") private var cloudAddress = ""
     @EnvironmentObject private var api: RemoteAPI
-    @State private var email = ""
-    @State private var password = ""
-    @State private var createAccount = false
+    @StateObject private var googleSignIn = CloudGoogleSignIn()
     @State private var files: [CloudFile] = []
     @State private var usedBytes: Int64 = 0
     @State private var quotaBytes: Int64 = 100 * 1024 * 1024 * 1024
@@ -1031,24 +1028,11 @@ private struct CloudView: View {
     @State private var showingPasswordReset = false
     @State private var selectedCloudPhotos: [PhotosPickerItem] = []
 
-    private var normalizedEmail: String {
-        email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    }
-
-    private var isValidEmail: Bool {
-        normalizedEmail.range(of: #"^[^\s@]+@[^\s@]+\.[^\s@]+$"#, options: .regularExpression) != nil
-            && normalizedEmail.count <= 254
-    }
-
     private var isValidServerAddress: Bool {
         guard let components = URLComponents(string: cloudAddress.trimmingCharacters(in: .whitespacesAndNewlines)),
               let scheme = components.scheme?.lowercased(),
               let host = components.host, !host.isEmpty else { return false }
         return scheme == "https" || (scheme == "http" && (host == "localhost" || host == "127.0.0.1"))
-    }
-
-    private var canSubmitAuth: Bool {
-        isValidEmail && (12...128).contains(password.count) && isValidServerAddress
     }
 
     var body: some View {
@@ -1066,39 +1050,27 @@ private struct CloudView: View {
                     }
                 }
                 if !api.isAuthenticated {
-                    Section("Tài khoản Cloud") {
-                        TextField("Email", text: $email)
-                            .keyboardType(.emailAddress)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        SecureField("Mật khẩu (ít nhất 12 ký tự)", text: $password)
-                        Toggle("Tạo tài khoản mới", isOn: $createAccount)
-                        if !createAccount {
-                            Button("Quên mật khẩu?") { showingPasswordReset = true }
-                                .disabled(!isValidEmail || !isValidServerAddress || isBusy)
-                        }
+                    Section("Đăng nhập Cloud bằng Google") {
+                        Label("Một tài khoản Google cho Cloud dùng chung VIP và BETA.", systemImage: "person.crop.circle.badge.checkmark")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                         Button {
-                            Task { await authenticate() }
+                            Task { await authenticateWithGoogle() }
                         } label: {
-                            HStack(spacing: 8) {
-                                if isBusy { ProgressView().tint(.white) }
-                                Text(isBusy ? "Đang xử lý..." : (createAccount ? "Tạo tài khoản" : "Đăng nhập"))
+                            HStack(spacing: 10) {
+                                if isBusy { ProgressView() }
+                                Image(systemName: "g.circle.fill")
+                                Text(isBusy ? "Đang kết nối Google..." : "Tiếp tục với Google")
                                     .fontWeight(.bold)
                             }
-                            .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 5)
+                            .padding(.vertical, 6)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(canSubmitAuth ? .blue : .gray)
-                        .disabled(isBusy || !canSubmitAuth)
-                        if !email.isEmpty && !isValidEmail {
-                            Text("Email chưa đúng định dạng.")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                        }
-                        if !password.isEmpty && !(12...128).contains(password.count) {
-                            Text("Mật khẩu phải có từ 12 đến 128 ký tự.")
+                        .tint(.blue)
+                        .disabled(isBusy || !isValidServerAddress || !googleSignIn.isConfigured)
+                        if !googleSignIn.isConfigured {
+                            Text("Cần cấu hình Google iOS OAuth Client ID và URL Scheme trước khi đăng nhập hoạt động.")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
                         }
@@ -1169,9 +1141,6 @@ private struct CloudView: View {
                 }
             }
             .navigationTitle("Cloud")
-            .sheet(isPresented: $showingPasswordReset) {
-                PasswordResetSheet(cloudAddress: cloudAddress, initialEmail: normalizedEmail, api: api)
-            }
             .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
                 if api.isAuthenticated { Task { await refreshFiles() } }
             }
@@ -1195,23 +1164,23 @@ private struct CloudView: View {
     }
 
     @MainActor
-    private func authenticate() async {
-        guard canSubmitAuth else {
-            status = "Kiểm tra email, mật khẩu và địa chỉ API trước khi tiếp tục."
+    private func authenticateWithGoogle() async {
+        guard isValidServerAddress else {
+            status = "Nhập địa chỉ API HTTPS hợp lệ trước khi kết nối Cloud."
             return
         }
         isBusy = true
         defer { isBusy = false }
         do {
-            let response = createAccount
-                ? try await api.register(base: cloudAddress.trimmingCharacters(in: .whitespacesAndNewlines), email: normalizedEmail, password: password)
-                : try await api.login(base: cloudAddress.trimmingCharacters(in: .whitespacesAndNewlines), email: normalizedEmail, password: password)
+            let idToken = try await googleSignIn.signIn()
+            let response = try await api.signInWithProvider(
+                base: cloudAddress.trimmingCharacters(in: .whitespacesAndNewlines),
+                provider: "google",
+                idToken: idToken
+            )
             usedBytes = response.user.usedBytes
             quotaBytes = response.quotaBytes
-            password = ""
-            status = createAccount
-                ? "Tạo tài khoản thành công: \(response.user.email)."
-                : "Đăng nhập thành công: \(response.user.email)."
+            status = "Đăng nhập Cloud bằng Google thành công."
             await refreshFiles(updateStatus: false)
         } catch {
             status = error.localizedDescription
