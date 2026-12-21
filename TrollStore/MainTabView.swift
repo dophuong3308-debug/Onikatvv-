@@ -259,12 +259,17 @@ private struct LibraryView: View {
     @State private var showingPasswordReset = false
     @State private var searchText = ""
     @State private var selectedPhotos: [PhotosPickerItem] = []
+    @State private var selectedVideos: [PhotosPickerItem] = []
     @State private var showingImageSearch = false
     @State private var imageSearchQuery = ""
     @State private var errorMessage: String?
 
     private var imageFiles: [URL] {
         store.files.filter { ["jpg", "jpeg", "png", "heic", "gif", "webp", "tiff", "bmp"].contains($0.pathExtension.lowercased()) }
+    }
+
+    private var videoFiles: [URL] {
+        store.files.filter { ["mov", "mp4", "m4v", "avi", "mkv"].contains($0.pathExtension.lowercased()) }
     }
     @AppStorage("SigningServerEnabled") private var signingServerEnabled = true
     @AppStorage("SigningGitHubEnabled") private var signingGitHubEnabled = true
@@ -391,6 +396,29 @@ private struct LibraryView: View {
                     }
                 }
 
+                Section("Video đã lưu") {
+                    if videoFiles.isEmpty {
+                        Text("Chưa có video. Nhấn nút video ở phía trên để chọn nhiều video từ Photos.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        ForEach(videoFiles, id: \\.absoluteString) { url in
+                            HStack(spacing: 12) {
+                                Image(systemName: "video.fill")
+                                    .font(.title2).foregroundStyle(.purple).frame(width: 30)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(url.lastPathComponent).lineLimit(1)
+                                    Text(fileSize(url)).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                ShareLink(item: url) {
+                                    Image(systemName: "square.and.arrow.up")
+                                }
+                                .accessibilityLabel("Chia sẻ video \\(url.lastPathComponent)")
+                            }
+                        }
+                    }
+                }
+
                 Section("Tệp đã nhập") {
                     if visibleFiles.isEmpty {
                         EmptyStateView(
@@ -443,6 +471,10 @@ private struct LibraryView: View {
                         Image(systemName: "photo.badge.plus")
                     }
                     .accessibilityLabel("Thêm ảnh từ Photos")
+                    PhotosPicker(selection: $selectedVideos, maxSelectionCount: 20, matching: .videos, photoLibrary: .shared()) {
+                        Image(systemName: "video.badge.plus")
+                    }
+                    .accessibilityLabel("Thêm nhiều video từ Photos")
                     Button { showingImageSearch = true } label: { Image(systemName: "magnifyingglass") }
                         .accessibilityLabel("Tìm ảnh trên Google")
                     Button { showingImporter = true } label: { Image(systemName: "plus") }
@@ -475,6 +507,27 @@ private struct LibraryView: View {
                     } else {
                         errorMessage = "Đã lưu \(savedCount)/\(items.count) ảnh. Lỗi: \(failures.first ?? "Không rõ nguyên nhân")"
                     }
+                }
+            }
+            .onChange(of: selectedVideos) { items in
+                guard !items.isEmpty else { return }
+                Task {
+                    var savedCount = 0
+                    var failures: [String] = []
+                    for item in items {
+                        do {
+                            guard let data = try await item.loadTransferable(type: Data.self) else {
+                                throw NSError(domain: "TrollStoreLibrary", code: 4, userInfo: [NSLocalizedDescriptionKey: "Không đọc được video đã chọn."])
+                            }
+                            let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "mov"
+                            _ = try store.saveVideo(data: data, preferredName: "Video-\\(UUID().uuidString).\\(ext)")
+                            savedCount += 1
+                        } catch {
+                            failures.append(error.localizedDescription)
+                        }
+                    }
+                    selectedVideos = []
+                    errorMessage = failures.isEmpty ? nil : "Đã lưu \\(savedCount)/\\(items.count) video. Lỗi: \\(failures.first ?? "Không rõ nguyên nhân")"
                 }
             }
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: allowedTypes, allowsMultipleSelection: true) { result in
