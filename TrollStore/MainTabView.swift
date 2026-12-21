@@ -27,6 +27,7 @@ private enum StoreTab: String, CaseIterable {
 
 private extension Notification.Name {
     static let trollStoreRefreshRequested = Notification.Name("TrollStoreRefreshRequested")
+    static let trollStoreLibraryChanged = Notification.Name("TrollStoreLibraryChanged")
 }
 
 struct MainTabView: View {
@@ -599,6 +600,9 @@ private struct LibraryView: View {
                 Text(appVaultError ?? "Đã xảy ra lỗi.")
             }
             .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
+                store.reload()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .trollStoreLibraryChanged)) { _ in
                 store.reload()
             }
             .searchable(text: $searchText, prompt: "Tìm tên tệp")
@@ -1186,6 +1190,7 @@ private struct CloudView: View {
                 base: cloudAddress, fileID: file.id, fileName: file.originalName
             )
             status = "Đã tải \(localURL.lastPathComponent) vào Thư viện."
+            NotificationCenter.default.post(name: .trollStoreLibraryChanged, object: nil)
         } catch {
             status = error.localizedDescription
         }
