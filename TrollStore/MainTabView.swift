@@ -268,7 +268,6 @@ private struct LibraryView: View {
     @State private var selectedVaultApp: AppVaultItem?
     @State private var appVaultError: String?
     @State private var showingImporter = false
-    @State private var showingPasswordReset = false
     @State private var searchText = ""
     @State private var selectedPhotos: [PhotosPickerItem] = []
     @State private var selectedVideos: [PhotosPickerItem] = []
@@ -744,119 +743,26 @@ private struct LibraryView: View {
 }
 
 private struct BetaView: View {
-    @AppStorage("CloudAddress") private var cloudAddress = ""
-    @EnvironmentObject private var api: RemoteAPI
-    @State private var licenseCode = ""
-    @State private var status = "Đăng nhập tài khoản trong tab Cloud để kiểm tra hoặc kích hoạt VIP."
-    @State private var isVIP = false
-    @State private var expiresAt: String?
-    @State private var isBusy = false
-
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Label("Troll Store VIP / BETA", systemImage: "crown.fill")
+                    Label("Troll Store BETA PLUS", systemImage: "star.fill")
                         .font(.title2.bold())
-                    Text("Kích hoạt quyền VIP bằng mã do quản trị viên cấp.")
+                        .foregroundStyle(.purple)
+                    Text("BETA được miễn phí vĩnh viễn, không giới hạn thời gian.")
+                        .font(.headline)
+                    Label("Không cần đăng nhập", systemImage: "person.crop.circle.badge.checkmark")
+                    Label("Không cần mã kích hoạt", systemImage: "key.slash")
+                    Label("Không gia hạn, không tự động hết hạn", systemImage: "infinity")
+                }
+                Section("Chính sách sử dụng") {
+                    Text("Mọi người có thể mở và sử dụng khu vực BETA mà không cần tài khoản Cloud, mã VIP hoặc thanh toán.")
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Section("Trạng thái VIP") {
-                    if api.isAuthenticated {
-                        Label(isVIP ? "VIP đang hoạt động" : "Chưa có quyền VIP", systemImage: isVIP ? "checkmark.seal.fill" : "seal")
-                            .foregroundStyle(isVIP ? Color.green : Color.secondary)
-                        if let expiresAt {
-                            LabeledContent("Hết hạn", value: expiresAt)
-                        }
-                        Button("Kiểm tra quyền VIP") {
-                            Task { await refreshVIP() }
-                        }
-                        .disabled(isBusy)
-                    } else {
-                        Text("Hãy đăng nhập hoặc tạo tài khoản tại tab Cloud trước.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-                if api.isAuthenticated {
-                    Section("Kích hoạt mã") {
-                        TextField("TSVIP-…", text: $licenseCode)
-                            .textInputAutocapitalization(.characters)
-                            .autocorrectionDisabled()
-                        Button {
-                            Task { await activate() }
-                        } label: {
-                            HStack {
-                                if isBusy { ProgressView() }
-                                Text(isBusy ? "Đang kích hoạt..." : "Kích hoạt VIP")
-                            }
-                        }
-                        .disabled(isBusy || licenseCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                }
-                Section("Gói BETA VIP") {
-                    Label("BETA PLUS TIPA", systemImage: "star.fill")
-                        .foregroundStyle(.purple)
-                    Text("Nhập KEY do VIP Admin cấp để mở quyền VIP. Thời hạn và trạng thái được xác nhận trực tiếp từ máy chủ.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    if isVIP {
-                        Label("Đã mở khóa quyền VIP", systemImage: "checkmark.seal.fill")
-                            .foregroundStyle(.green)
-                    } else {
-                        Label("Chưa kích hoạt", systemImage: "lock.fill")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Section("Thông tin") {
-                    Text(status).font(.footnote).foregroundStyle(.secondary)
-                    Text("Mỗi mã VIP chỉ gắn với một tài khoản và có thời hạn do Admin đặt. Mã chỉ được lưu dưới dạng băm trên máy chủ.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
             }
-            .navigationTitle("BETA / VIP")
-            .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
-                if api.isAuthenticated { Task { await refreshVIP() } }
-            }
-            .task {
-                if api.isAuthenticated { await refreshVIP() }
-            }
-            .onChange(of: api.isAuthenticated) { authenticated in
-                if authenticated {
-                    Task { await refreshVIP() }
-                } else {
-                    isVIP = false
-                    expiresAt = nil
-                    status = "Đăng nhập tài khoản trong tab Cloud để kiểm tra hoặc kích hoạt VIP."
-                }
-            }
-        }
-    }
-
-    @MainActor
-    private func refreshVIP() async {
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            let result = try await api.vipStatus(base: cloudAddress)
-            isVIP = result.active
-            expiresAt = result.expiresAt
-            status = result.active ? "Quyền VIP đã được máy chủ xác nhận." : "Tài khoản chưa có mã VIP đang hoạt động."
-        } catch {
-            status = error.localizedDescription
-        }
-    }
-
-    @MainActor
-    private func activate() async {
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            let result = try await api.activateVIP(base: cloudAddress, code: licenseCode)
-            isVIP = result.active
-            expiresAt = result.expiresAt
-            licenseCode = ""
-            status = "Kích hoạt VIP thành công."
-        } catch {
-            status = error.localizedDescription
+            .navigationTitle("BETA")
         }
     }
 }
@@ -1019,36 +925,21 @@ private struct AdminView: View {
 private struct CloudView: View {
     @AppStorage("CloudAddress") private var cloudAddress = ""
     @EnvironmentObject private var api: RemoteAPI
-    @State private var email = ""
-    @State private var password = ""
-    @State private var createAccount = false
+    @StateObject private var googleSignIn = CloudGoogleSignIn()
     @State private var files: [CloudFile] = []
     @State private var usedBytes: Int64 = 0
     @State private var quotaBytes: Int64 = 100 * 1024 * 1024 * 1024
-    @State private var status = "Cấu hình API để đăng nhập hoặc tạo tài khoản."
+    @State private var status = "Nhập địa chỉ máy chủ Cloud để kết nối bằng Google."
     @State private var isBusy = false
     @State private var showingImporter = false
     @State private var showingPasswordReset = false
     @State private var selectedCloudPhotos: [PhotosPickerItem] = []
-
-    private var normalizedEmail: String {
-        email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    }
-
-    private var isValidEmail: Bool {
-        normalizedEmail.range(of: #"^[^\s@]+@[^\s@]+\.[^\s@]+$"#, options: .regularExpression) != nil
-            && normalizedEmail.count <= 254
-    }
 
     private var isValidServerAddress: Bool {
         guard let components = URLComponents(string: cloudAddress.trimmingCharacters(in: .whitespacesAndNewlines)),
               let scheme = components.scheme?.lowercased(),
               let host = components.host, !host.isEmpty else { return false }
         return scheme == "https" || (scheme == "http" && (host == "localhost" || host == "127.0.0.1"))
-    }
-
-    private var canSubmitAuth: Bool {
-        isValidEmail && (12...128).contains(password.count) && isValidServerAddress
     }
 
     var body: some View {
@@ -1060,45 +951,33 @@ private struct CloudView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     if !isValidServerAddress {
-                        Text("Nhập địa chỉ API HTTPS đang hoạt động trước khi đăng nhập hoặc tạo tài khoản.")
+                        Text("Nhập địa chỉ API HTTPS đang hoạt động trước khi kết nối bằng Google.")
                             .font(.caption)
                             .foregroundStyle(.orange)
                     }
                 }
                 if !api.isAuthenticated {
-                    Section("Tài khoản Cloud") {
-                        TextField("Email", text: $email)
-                            .keyboardType(.emailAddress)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        SecureField("Mật khẩu (ít nhất 12 ký tự)", text: $password)
-                        Toggle("Tạo tài khoản mới", isOn: $createAccount)
-                        if !createAccount {
-                            Button("Quên mật khẩu?") { showingPasswordReset = true }
-                                .disabled(!isValidEmail || !isValidServerAddress || isBusy)
-                        }
+                    Section("Đăng nhập Cloud bằng Google") {
+                        Label("Một tài khoản Google cho Cloud dùng chung VIP và BETA.", systemImage: "person.crop.circle.badge.checkmark")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                         Button {
-                            Task { await authenticate() }
+                            Task { await authenticateWithGoogle() }
                         } label: {
-                            HStack(spacing: 8) {
-                                if isBusy { ProgressView().tint(.white) }
-                                Text(isBusy ? "Đang xử lý..." : (createAccount ? "Tạo tài khoản" : "Đăng nhập"))
+                            HStack(spacing: 10) {
+                                if isBusy { ProgressView() }
+                                Image(systemName: "g.circle.fill")
+                                Text(isBusy ? "Đang kết nối Google..." : "Tiếp tục với Google")
                                     .fontWeight(.bold)
                             }
-                            .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 5)
+                            .padding(.vertical, 6)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(canSubmitAuth ? .blue : .gray)
-                        .disabled(isBusy || !canSubmitAuth)
-                        if !email.isEmpty && !isValidEmail {
-                            Text("Email chưa đúng định dạng.")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                        }
-                        if !password.isEmpty && !(12...128).contains(password.count) {
-                            Text("Mật khẩu phải có từ 12 đến 128 ký tự.")
+                        .tint(.blue)
+                        .disabled(isBusy || !isValidServerAddress || !googleSignIn.isConfigured)
+                        if !googleSignIn.isConfigured {
+                            Text("Cần cấu hình Google iOS OAuth Client ID và URL Scheme trước khi đăng nhập hoạt động.")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
                         }
@@ -1169,9 +1048,6 @@ private struct CloudView: View {
                 }
             }
             .navigationTitle("Cloud")
-            .sheet(isPresented: $showingPasswordReset) {
-                PasswordResetSheet(cloudAddress: cloudAddress, initialEmail: normalizedEmail, api: api)
-            }
             .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
                 if api.isAuthenticated { Task { await refreshFiles() } }
             }
@@ -1195,23 +1071,23 @@ private struct CloudView: View {
     }
 
     @MainActor
-    private func authenticate() async {
-        guard canSubmitAuth else {
-            status = "Kiểm tra email, mật khẩu và địa chỉ API trước khi tiếp tục."
+    private func authenticateWithGoogle() async {
+        guard isValidServerAddress else {
+            status = "Nhập địa chỉ API HTTPS hợp lệ trước khi kết nối Cloud."
             return
         }
         isBusy = true
         defer { isBusy = false }
         do {
-            let response = createAccount
-                ? try await api.register(base: cloudAddress.trimmingCharacters(in: .whitespacesAndNewlines), email: normalizedEmail, password: password)
-                : try await api.login(base: cloudAddress.trimmingCharacters(in: .whitespacesAndNewlines), email: normalizedEmail, password: password)
+            let idToken = try await googleSignIn.signIn()
+            let response = try await api.signInWithProvider(
+                base: cloudAddress.trimmingCharacters(in: .whitespacesAndNewlines),
+                provider: "google",
+                idToken: idToken
+            )
             usedBytes = response.user.usedBytes
             quotaBytes = response.quotaBytes
-            password = ""
-            status = createAccount
-                ? "Tạo tài khoản thành công: \(response.user.email)."
-                : "Đăng nhập thành công: \(response.user.email)."
+            status = "Đăng nhập Cloud bằng Google thành công."
             await refreshFiles(updateStatus: false)
         } catch {
             status = error.localizedDescription

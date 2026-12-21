@@ -6,8 +6,9 @@ SwiftUI iOS 16+ app generated with XcodeGen. Five tabs: Thư viện, BETA, VIP A
 
 - **Thư viện:** local import, list, search, share and delete for IPA/TIPA/ZIP/TAR/GZ files.
 - **VIP Admin:** server-authenticated admin login, overview metrics and one-time VIP license issuance with configurable expiry.
-- **BETA / VIP:** user activation and status check. Each license is bound to one account; the API stores only a SHA-256 hash of the code.
-- **Cloud:** account registration/login, Keychain token storage, 100 GiB per-account quota, upload/list/download/delete using private S3-compatible object storage.
+- **BETA:** free forever, with no sign-in, activation code, subscription, or expiry.
+- **VIP Admin:** remains protected by server-side administrator authentication; this is separate from normal BETA and Cloud use.
+- **Cloud:** Google-only sign-in (one shared Cloud account for VIP and BETA), Keychain token storage, 100 GiB per-account quota, upload/list/download/delete using private S3-compatible object storage.
 - **Project:** project and implementation status.
 
 The regular BETA feature area is still a placeholder. IPA installation directly inside the app is not implemented.
@@ -30,7 +31,7 @@ The Node.js 22 API is in `backend/`. It uses SQLite, bcrypt password hashing, 12
    ```
    Copy the printed hash into `ADMIN_PASSWORD_HASH` in `.env`; keep the password and hash private.
 5. Run `docker compose up -d --build` from `backend/` and put the API behind HTTPS.
-6. Enter the deployed HTTPS API URL in the app's Cloud tab. Create a normal account there. Use the provisioned admin account in VIP Admin.
+6. Configure the Google iOS OAuth Client ID and reversed URL scheme in `TrollStore/CloudGoogleSignIn.swift` and `TrollStore-Info.plist`; set the same accepted client ID in `GOOGLE_CLIENT_IDS` on the API server. Then enter the deployed HTTPS API URL in the app's Cloud tab and choose **Continue with Google**. Use the separately provisioned administrator account only in VIP Admin.
 
 The default per-account quota is **100 GiB (107,374,182,400 bytes)**. This is a server-enforced quota, not free or pre-purchased storage. Actual capacity, availability, retention, backup and cost depend on the selected S3 provider and its plan. Configure independent backups and provider-side lifecycle/versioning. The project does not provision or pay for the storage bucket.
 
@@ -62,7 +63,8 @@ Add them in GitHub Settings → Secrets and variables → Actions. Never commit 
 
 - The iOS client requires HTTPS except for localhost development.
 - There is no embedded/default admin password. Admin identity is configured on the server.
-- Passwords are bcrypt-hashed; API bearer tokens are stored in the iOS Keychain and expire after 12 hours.
+- Cloud sign-in uses a Google ID token verified by the backend; the app does not collect Google passwords. API bearer tokens are stored in the iOS Keychain and expire after 12 hours.
+- BETA is a free local feature area and does not require a Cloud account. VIP Admin remains separately protected.
 - Cloud objects are private; download links expire after 120 seconds.
 - Do not expose the S3 secret key, database, Docker data volume or `.env` file.
 
