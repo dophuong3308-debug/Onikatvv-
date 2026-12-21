@@ -708,7 +708,6 @@ private struct AdminView: View {
 private struct CloudView: View {
     @AppStorage("CloudAddress") private var cloudAddress = ""
     @EnvironmentObject private var api: RemoteAPI
-    @Environment(\.openURL) private var openURL
     @State private var email = ""
     @State private var password = ""
     @State private var createAccount = false
@@ -924,9 +923,13 @@ private struct CloudView: View {
 
     @MainActor
     private func download(_ file: CloudFile) async {
+        isBusy = true
+        defer { isBusy = false }
         do {
-            let url = try await api.downloadURL(base: cloudAddress, fileID: file.id)
-            openURL(url)
+            let localURL = try await api.downloadFile(
+                base: cloudAddress, fileID: file.id, fileName: file.originalName
+            )
+            status = "Đã tải \(localURL.lastPathComponent) vào Thư viện."
         } catch {
             status = error.localizedDescription
         }
