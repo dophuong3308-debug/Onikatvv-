@@ -233,16 +233,16 @@ final class RemoteAPI: ObservableObject {
     }
 
     func downloadFile(base: String, fileID: String, fileName: String) async throws -> URL {
-        struct DownloadResponse: Decodable { let url: URL }
-        let response: DownloadResponse = try await send(
-            base: base, path: "/api/cloud/files/\(fileID)/download", method: "GET", body: nil
+        // The restore endpoint streams the original bytes; the server transparently
+        // decompresses gzip backups and enforces per-user ownership.
+        var request = try makeRequest(
+            base: base, path: "/api/cloud/files/\(fileID)/restore",
+            method: "GET", authenticated: true
         )
-        guard response.url.scheme?.lowercased() == "https" else {
-            throw NSError(domain: "TrollStoreAPI", code: 6, userInfo: [NSLocalizedDescriptionKey: "Đường dẫn tải xuống không an toàn."])
-        }
+        request.timeoutInterval = 3600
+        let (temporaryURL, response) = try await session.download(for: request)
+        try validate(response)
 
-        let (temporaryURL, downloadResponse) = try await session.download(from: response.url)
-        try validate(downloadResponse)
         let documents = try FileManager.default.url(
             for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true
         )
