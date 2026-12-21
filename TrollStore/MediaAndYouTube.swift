@@ -637,6 +637,7 @@ private struct YouTubeWebViewSheet: View {
     let onExit: () -> Void
     @State private var searchText = ""
     @State private var isSearchExpanded = false
+    @State private var showingQualitySettings = false
 
     var body: some View {
         ZStack {
@@ -689,6 +690,15 @@ private struct YouTubeWebViewSheet: View {
                                 .frame(width: 38, height: 38)
                         }
                         .accessibilityLabel("Tìm kiếm YouTube")
+                        Button {
+                            showingQualitySettings = true
+                        } label: {
+                            Image(systemName: "gearshape")
+                                .font(.system(size: 21, weight: .medium))
+                                .foregroundStyle(.white)
+                                .frame(width: 38, height: 38)
+                        }
+                        .accessibilityLabel("Cài đặt chất lượng video")
                     }
                     Button {
                         UIApplication.shared.open(URL(string: "https://m.youtube.com")!)
@@ -713,6 +723,11 @@ private struct YouTubeWebViewSheet: View {
                 YouTubeEmbeddedBrowser(session: .shared)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(.black)
+            }
+        }
+        .sheet(isPresented: $showingQualitySettings) {
+            YouTubeQualitySettingsSheet { quality in
+                YouTubeBrowserSession.shared.applyQuality(quality)
             }
         }
         .statusBarHidden(false)
@@ -761,6 +776,50 @@ private final class YouTubeBrowserSession: ObservableObject {
         webView.load(URLRequest(url: url))
     }
 
+    /// Best-effort selection through YouTube's own player quality menu.
+    /// YouTube controls differ between mobile and desktop layouts, so the
+    /// native in-player quality menu remains the fallback when unavailable.
+    func applyQuality(_ quality: String) {
+        let target: String
+        switch quality {
+        case "2160p": target = "2160p"
+        case "1440p": target = "1440p"
+        case "1080p": target = "1080p"
+        case "720p": target = "720p"
+        case "480p": target = "480p"
+        case "360p": target = "360p"
+        case "240p": target = "240p"
+        case "144p": target = "144p"
+        default: target = "Auto"
+        }
+        let script = """
+        (function() {
+          const player = document.querySelector('.html5-video-player');
+          if (!player) return 'player-not-found';
+          const settings = player.querySelector('.ytp-settings-button');
+          if (!settings) return 'settings-not-found';
+          settings.click();
+          setTimeout(function() {
+            const items = Array.from(player.querySelectorAll('.ytp-menuitem'));
+            const qualityItem = items.find(function(item) {
+              return /quality|chất lượng/i.test(item.innerText || item.getAttribute('aria-label') || '');
+            });
+            if (!qualityItem) return;
+            qualityItem.click();
+            setTimeout(function() {
+              const options = Array.from(player.querySelectorAll('.ytp-menuitem'));
+              const selected = options.find(function(item) {
+                return (item.innerText || '').toLowerCase().includes('\(target.lowercased())');
+              });
+              if (selected) selected.click();
+            }, 180);
+          }, 180);
+          return 'requested';
+        })();
+        """
+        webView.evaluateJavaScript(script, completionHandler: nil)
+    }
+
     func close() {
         webView.stopLoading()
         webView.load(URLRequest(url: URL(string: "about:blank")!))
@@ -777,6 +836,61 @@ private struct YouTubeEmbeddedBrowser: UIViewRepresentable {
     func updateUIView(_ webView: WKWebView, context: Context) {
         // Intentionally do not call load(_:): preserve the existing page,
         // navigation history, scroll position, cookies, and media state.
+    }
+}
+
+private struct YouTubeQualitySettingsSheet: View {
+    let onApply: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("youtube.preferredQuality") private var preferredQuality = "auto"
+
+    private let qualities = [
+        ("auto", "Tự động (khuyến nghị)"),
+        ("2160p", "2160p • 4K"),
+        ("1440p", "1440p • 2K"),
+        ("1080p", "1080p • Full HD"),
+        ("720p", "720p • HD"),
+        ("480p", "480p"),
+        ("360p", "360p"),
+        ("240p", "240p"),
+        ("144p", "144p")
+    ]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Chất lượng phát") {
+                    Picker("Độ phân giải", selection: $preferredQuality) {
+                        ForEach(qualities, id: \.0) { item in
+                            Text(item.1).tag(item.0)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                }
+                Section {
+                    Text("Ứng dụng sẽ thử chọn mức này trong menu chất lượng của trình phát YouTube. Chỉ những mức mà video cung cấp mới chọn được; nếu giao diện YouTube không cho phép điều khiển, hãy mở biểu tượng bánh răng trong trình phát để chọn trực tiếp.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Section {
+                    Button {
+                        onApply(preferredQuality)
+                        dismiss()
+                    } label: {
+                        Label("Áp dụng chất lượng", systemImage: "checkmark.circle.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+            .navigationTitle("Cài đặt video")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Đóng") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 
