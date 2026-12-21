@@ -591,7 +591,7 @@ private struct YouTubeWebViewSheet: View {
 
     var body: some View {
         NavigationStack {
-            YouTubeEmbeddedBrowser(url: URL(string: "https://m.youtube.com")!)
+            YouTubeEmbeddedBrowser(session: .shared)
                 .ignoresSafeArea(edges: .bottom)
                 .navigationTitle("YouTube")
                 .navigationBarTitleDisplayMode(.inline)
@@ -609,19 +609,35 @@ private struct YouTubeWebViewSheet: View {
     }
 }
 
-private struct YouTubeEmbeddedBrowser: UIViewRepresentable {
-    let url: URL
+/// A retained browser session prevents SwiftUI view reconstruction or app
+/// interruptions (for example, opening Control Center) from creating a new
+/// WKWebView and reloading the current YouTube page.
+@MainActor
+private final class YouTubeBrowserSession: ObservableObject {
+    static let shared = YouTubeBrowserSession()
 
-    func makeUIView(context: Context) -> WKWebView {
+    let webView: WKWebView
+
+    private init() {
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
-        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView = WKWebView(frame: .zero, configuration: configuration)
         webView.allowsBackForwardNavigationGestures = true
-        webView.load(URLRequest(url: url))
-        return webView
+        webView.load(URLRequest(url: URL(string: "https://m.youtube.com")!))
+    }
+}
+
+private struct YouTubeEmbeddedBrowser: UIViewRepresentable {
+    let session: YouTubeBrowserSession
+
+    func makeUIView(context: Context) -> WKWebView {
+        session.webView
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {}
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        // Intentionally do not call load(_:): preserve the existing page,
+        // navigation history, scroll position, cookies, and media state.
+    }
 }
 
 struct GoogleSearchSheet: View {
