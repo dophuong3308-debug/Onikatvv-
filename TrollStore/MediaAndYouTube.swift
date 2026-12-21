@@ -621,6 +621,7 @@ private final class YouTubeBrowserSession: ObservableObject {
     private init() {
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
+        configuration.allowsPictureInPictureMediaPlayback = true
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.allowsBackForwardNavigationGestures = true
         webView.load(URLRequest(url: URL(string: "https://m.youtube.com")!))
