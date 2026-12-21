@@ -1055,7 +1055,10 @@ private struct YouTubeWebEditorSheet: View {
     @AppStorage("youtube.webEditor.html") private var html = "<div class=\"my-youtube-banner\">Không gian tùy chỉnh của tôi</div>"
     @AppStorage("youtube.webEditor.css") private var css = ".my-youtube-banner { padding: 12px; margin: 10px; border-radius: 14px; background: #202020; color: white; font-weight: 600; }"
     @AppStorage("youtube.webEditor.javascript") private var javascript = "// JavaScript tùy chỉnh chạy trong trang YouTube hiện tại.\nconsole.log('YouTube Web Editor 21.50.4');"
-    @State private var selectedTab = "HTML"
+    @AppStorage("youtube.webEditor.bannerTitle") private var bannerTitle = "Không gian tùy chỉnh của tôi"
+    @AppStorage("youtube.webEditor.accentColor") private var accentColor = "#ff0033"
+    @AppStorage("youtube.webEditor.fontScale") private var fontScale = 100.0
+    @State private var selectedTab = "Giao diện"
 
     var body: some View {
         NavigationStack {
@@ -1084,13 +1087,33 @@ private struct YouTubeWebEditorSheet: View {
                 }
                 .frame(maxHeight: 230)
                 Picker("Ngôn ngữ", selection: $selectedTab) {
+                    Text("Giao diện").tag("Giao diện")
                     Text("HTML").tag("HTML")
                     Text("CSS").tag("CSS")
                     Text("JavaScript").tag("JavaScript")
                 }
                 .pickerStyle(.segmented)
                 Group {
-                    if selectedTab == "HTML" {
+                    if selectedTab == "Giao diện" {
+                        Form {
+                            Section("Nội dung thanh tùy chỉnh") {
+                                TextField("Tiêu đề", text: $bannerTitle)
+                                TextField("Màu nhấn CSS", text: $accentColor)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                            }
+                            Section("Kích thước chữ") {
+                                Slider(value: $fontScale, in: 80...130, step: 5)
+                                Text("\(Int(fontScale))%")
+                                    .font(.caption.monospacedDigit())
+                            }
+                            Section {
+                                Text("Các thay đổi này chỉ tùy chỉnh lớp giao diện do bạn thêm vào Web ảo, không thay đổi mã hoặc chức năng nội bộ của YouTube.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    } else if selectedTab == "HTML" {
                         TextEditor(text: $html)
                     } else if selectedTab == "CSS" {
                         TextEditor(text: $css)
@@ -1107,7 +1130,17 @@ private struct YouTubeWebEditorSheet: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Áp dụng vào Web") {
-                        onApply(html, css, javascript)
+                        if selectedTab == "Giao diện" {
+                            let safeTitle = bannerTitle
+                                .replacingOccurrences(of: "&", with: "&amp;")
+                                .replacingOccurrences(of: "<", with: "&lt;")
+                                .replacingOccurrences(of: ">", with: "&gt;")
+                            let visualHTML = "<div class=\\"my-youtube-banner\\">\(safeTitle)</div>"
+                            let visualCSS = ".my-youtube-banner { box-sizing: border-box; padding: 12px; margin: 10px; border-radius: 14px; background: #202020; color: \(accentColor); font-weight: 700; font-size: \(fontScale)% ; }"
+                            onApply(visualHTML, visualCSS + "\\n" + css, javascript)
+                        } else {
+                            onApply(html, css, javascript)
+                        }
                         dismiss()
                     }
                     .buttonStyle(.borderedProminent)
