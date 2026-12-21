@@ -38,31 +38,173 @@ final class AudioPlaybackModel: ObservableObject {
     }
 }
 
+@MainActor
+final class VideoPlaybackModel: ObservableObject {
+    @Published private(set) var currentTime: Double = 0
+    @Published private(set) var duration: Double = 0
+    @Published private(set) var isPlaying = false
+    @Published private(set) var isMuted = false
+
+    let player: AVPlayer
+    private var timeObserver: Any?
+
+    init(url: URL) {
+        player = AVPlayer(url: url)
+        player.isMuted = false
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
+            queue: .main
+        ) { [weak self] time in
+            guard let self else { return }
+            let seconds = CMTimeGetSeconds(time)
+            if seconds.isFinite && seconds >= 0 {
+                self.currentTime = seconds
+            }
+            let total = CMTimeGetSeconds(self.player.currentItem?.duration ?? .invalid)
+            if total.isFinite && total > 0 {
+                self.duration = total
+            }
+            self.isPlaying = self.player.timeControlStatus == .playing
+        }
+    }
+
+    func togglePlayback() {
+        if isPlaying {
+            player.pause()
+            isPlaying = false
+        } else {
+            if duration > 0 && currentTime >= duration {
+                seek(to: 0)
+            }
+            player.play()
+            isPlaying = true
+        }
+    }
+
+    func seek(to seconds: Double) {
+        let upperBound = duration > 0 ? duration : max(seconds, 0)
+        let target = min(max(seconds, 0), upperBound)
+        player.seek(
+            to: CMTime(seconds: target, preferredTimescale: 600),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        )
+        currentTime = target
+    }
+
+    func skip(by seconds: Double) {
+        seek(to: currentTime + seconds)
+    }
+
+    func toggleMute() {
+        isMuted.toggle()
+        player.isMuted = isMuted
+    }
+
+    func stop() {
+        player.pause()
+        isPlaying = false
+        if let timeObserver {
+            player.removeTimeObserver(timeObserver)
+            self.timeObserver = nil
+        }
+    }
+}
+
 struct VideoPlaybackSheet: View {
     let url: URL
     @Environment(\.dismiss) private var dismiss
-    @State private var player: AVPlayer?
+    @StateObject private var playback: VideoPlaybackModel
+
+    init(url: URL) {
+        self.url = url
+        _playback = StateObject(wrappedValue: VideoPlaybackModel(url: url))
+    }
+
+    private var progress: Binding<Double> {
+        Binding(
+            get: { playback.currentTime },
+            set: { playback.seek(to: $0) }
+        )
+    }
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let player {
-                    VideoPlayer(player: player)
-                        .background(.black)
-                } else {
-                    ProgressView("Đang mở video…")
+            VStack(spacing: 16) {
+                VideoPlayer(player: playback.player)
+                    .background(.black)
+                    .frame(maxHeight: .infinity)
+
+                VStack(spacing: 12) {
+                    Slider(value: progress, in: 0...max(playback.duration, 0.1))
+                        .tint(.accentColor)
+
+                    HStack {
+                        Text(Self.timeString(playback.currentTime))
+                        Spacer()
+                        Text(Self.timeString(playback.duration))
+                    }
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+
+                    HStack(spacing: 34) {
+                        Button { playback.skip(by: -10) } label: {
+                            Image(systemName: "gobackward.10")
+                                .font(.system(size: 27))
+                        }
+                        .accessibilityLabel("Tua lùi 10 giây")
+
+                        Button { playback.togglePlayback() } label: {
+                            Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.system(size: 30, weight: .semibold))
+                                .frame(width: 54, height: 54)
+                                .background(.thinMaterial, in: Circle())
+                        }
+                        .accessibilityLabel(playback.isPlaying ? "Tạm dừng video" : "Phát video")
+
+                        Button { playback.skip(by: 10) } label: {
+                            Image(systemName: "goforward.10")
+                                .font(.system(size: 27))
+                        }
+                        .accessibilityLabel("Tua tới 10 giây")
+
+                        Button { playback.toggleMute() } label: {
+                            Image(systemName: playback.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                .font(.system(size: 22))
+                        }
+                        .accessibilityLabel(playback.isMuted ? "Bật âm thanh" : "Tắt âm thanh")
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.vertical, 4)
                 }
+                .padding(.horizontal)
+                .padding(.bottom, 12)
             }
             .navigationTitle(url.lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Đóng") { player?.pause(); dismiss() }
+                    Button("Đóng") {
+                        playback.stop()
+                        dismiss()
+                    }
                 }
             }
-            .onAppear { player = AVPlayer(url: url); player?.play() }
-            .onDisappear { player?.pause() }
+            .onAppear { playback.player.play() }
+            .onDisappear { playback.stop() }
         }
+    }
+
+    private static func timeString(_ seconds: Double) -> String {
+        guard seconds.isFinite && seconds >= 0 else { return "0:00" }
+        let total = Int(seconds.rounded(.down))
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let remainingSeconds = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, remainingSeconds)
+        }
+        return String(format: "%d:%02d", minutes, remainingSeconds)
     }
 }
 
