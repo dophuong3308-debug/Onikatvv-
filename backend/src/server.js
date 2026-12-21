@@ -351,6 +351,24 @@ app.get("/api/cloud/files/:id/download",auth,async(req,res)=>{
  const url=await getSignedUrl(s3,new GetObjectCommand({Bucket:process.env.S3_BUCKET,Key:row.object_key,ResponseContentDisposition:`attachment; filename*=UTF-8''${encodeURIComponent(row.original_name)}`}),{expiresIn:120});
  res.json({url,expiresIn:120});
 });
+app.get("/api/cloud/files/:id/restore",auth,async(req,res)=>{
+ const row=db.prepare("SELECT * FROM files WHERE id=? AND user_id=?").get(req.params.id,req.user.id);
+ if(!row) return res.status(404).json({error:"File not found"});
+ try {
+  const object=await s3.send(new GetObjectCommand({Bucket:process.env.S3_BUCKET,Key:row.object_key}));
+  if(!object.Body) return res.status(502).json({error:"Stored backup is empty"});
+  res.setHeader("Content-Type",row.mime_type||"application/octet-stream");
+  res.setHeader("Content-Disposition","attachment; filename*=UTF-8''"+encodeURIComponent(row.original_name));
+  res.setHeader("Cache-Control","no-store");
+  if(row.compression==="gzip") await pipeline(object.Body,createGunzip(),res);
+  else await pipeline(object.Body,res);
+ } catch(error) {
+  console.error("Cloud restore failed",error.message);
+  if(!res.headersSent) res.status(502).json({error:"Cloud restore failed"});
+  else res.destroy(error);
+ }
+});
+
 app.delete("/api/cloud/files/:id",auth,async(req,res)=>{
  const row=db.prepare("SELECT * FROM files WHERE id=? AND user_id=?").get(req.params.id,req.user.id);
  if(!row) return res.status(404).json({error:"File not found"});
