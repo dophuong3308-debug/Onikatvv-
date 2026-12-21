@@ -337,7 +337,7 @@ private struct LibraryView: View {
                                 Button {
                                     selectedVaultApp = app
                                 } label: {
-                                    Image(systemName: "external क")
+                                    Image(systemName: "arrow.up.forward.app")
                                         .font(.subheadline.weight(.semibold))
                                 }
                                 .accessibilityLabel("Mở dữ liệu ứng dụng \(app.name)")
