@@ -1135,9 +1135,9 @@ private struct YouTubeWebEditorSheet: View {
                                 .replacingOccurrences(of: "&", with: "&amp;")
                                 .replacingOccurrences(of: "<", with: "&lt;")
                                 .replacingOccurrences(of: ">", with: "&gt;")
-                            let visualHTML = "<div class=\\"my-youtube-banner\\">\(safeTitle)</div>"
+                            let visualHTML = "<div class=my-youtube-banner>\(safeTitle)</div>"
                             let visualCSS = ".my-youtube-banner { box-sizing: border-box; padding: 12px; margin: 10px; border-radius: 14px; background: #202020; color: \(accentColor); font-weight: 700; font-size: \(fontScale)% ; }"
-                            onApply(visualHTML, visualCSS + "\\n" + css, javascript)
+                            onApply(visualHTML, visualCSS + "\n" + css, javascript)
                         } else {
                             onApply(html, css, javascript)
                         }
