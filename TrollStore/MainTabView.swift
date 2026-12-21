@@ -987,27 +987,42 @@ private struct CloudView: View {
                         }
                     }
                 } else {
-                    Section("Dung lượng Cloud") {
-                        HStack {
-                            Label("Đã dùng", systemImage: "externaldrive.fill")
-                            Spacer()
-                            Text("\(ByteCountFormatter.string(fromByteCount: usedBytes, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: quotaBytes, countStyle: .file))")
-                                .font(.headline).monospacedDigit()
-                        }
-                        ProgressView(value: min(Double(usedBytes) / Double(max(quotaBytes, 1)), 1))
-                        Text("\(files.count) tệp đang lưu trên Cloud")
+                    Section("Kho lưu trữ dự phòng") {
+                        let safeQuota = max(quotaBytes, 1)
+                        let safeUsed = max(usedBytes, 0)
+                        let remainingBytes = max(safeQuota - safeUsed, 0)
+                        let usage = min(Double(safeUsed) / Double(safeQuota), 1)
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Label("Đã sử dụng", systemImage: "externaldrive.fill")
+                                Spacer()
+                                Text(ByteCountFormatter.string(fromByteCount: safeUsed, countStyle: .file))
+                                    .font(.headline).monospacedDigit()
+                            }
+                            ProgressView(value: usage)
+                                .tint(.green)
+                            HStack {
+                                Text(String(format: "%.2f%% đã sử dụng", usage * 100))
+                                Spacer()
+                                Text("Còn \(ByteCountFormatter.string(fromByteCount: remainingBytes, countStyle: .file))")
+                            }
                             .font(.caption).foregroundStyle(.secondary)
+                            Text("Hạn mức do máy chủ Cloud cấp: \(ByteCountFormatter.string(fromByteCount: safeQuota, countStyle: .file))")
+                                .font(.caption2).foregroundStyle(.secondary)
+                            Text("\(files.count) tệp đang được sao lưu. Có thể chọn nhiều loại tệp từ ứng dụng Tệp.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         Button {
                             showingImporter = true
                         } label: {
-                            Label("Tải tệp lên Cloud", systemImage: "icloud.and.arrow.up")
+                            Label("Sao lưu tệp bất kỳ từ ứng dụng Tệp", systemImage: "archivebox")
                         }
                         .disabled(isBusy)
                         PhotosPicker(selection: $selectedCloudPhotos, maxSelectionCount: 50, matching: .images, photoLibrary: .shared()) {
-                            Label("Chọn nhiều ảnh từ Photos", systemImage: "photo.stack")
+                            Label("Sao lưu nhiều ảnh từ Photos", systemImage: "photo.stack")
                         }
                         .disabled(isBusy)
-                        Button("Làm mới danh sách") {
+                        Button("Làm mới dung lượng và danh sách") {
                             Task { await refreshFiles() }
                         }
                         .disabled(isBusy)
@@ -1047,7 +1062,7 @@ private struct CloudView: View {
                     Text(status).font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
-                    Text("Hạn mức mặc định là 100 GiB cho mỗi tài khoản; đây là quota do API kiểm soát, không phải dung lượng đã mua sẵn. Cần triển khai backend HTTPS và bucket S3 tương thích để lưu trữ thật.")
+                    Text("Dung lượng thực tế và hạn mức sao lưu do máy chủ Cloud cùng kho lưu trữ bên ngoài cấp. Mục tiêu thiết kế là 99.999 GB, nhưng chưa thể hiển thị hoặc sử dụng hạn mức này cho đến khi backend và kho lưu trữ có đủ dung lượng được triển khai. Tệp được chọn từ ứng dụng Tệp sẽ được tải lên máy chủ; thao tác này cần kết nối Internet.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
