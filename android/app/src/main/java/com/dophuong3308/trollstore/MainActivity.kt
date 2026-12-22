@@ -279,8 +279,9 @@ private fun LibraryScreen(
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun YouTubeScreen() {
-    val webView = remember {
-        WebView(androidx.compose.ui.platform.LocalContext.current).apply {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val webView = remember(context) {
+        WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.loadsImagesAutomatically = true
