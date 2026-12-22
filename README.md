@@ -84,6 +84,16 @@ Backend CI checks JavaScript syntax and exercises health, registration/login, ad
 
 A live Cloud deployment still requires an actual API host and S3 bucket. A signed IPA still requires valid Apple signing assets. Real S3 transfer and on-device installation must be tested against the configured provider/device; they are not claimed as completed by source-code CI alone.
 
+## ChatGPT Web ảo và AI Hub
+
+The iOS 28 Virtual home screen includes an **AI Hub** app with embedded ChatGPT and Gemini web experiences, provider switching, native settings, a local private file vault, file import/share/delete, and saved display preferences (30/60/120/360/670 FPS target selector, motion/scroll feel, compact layout, and reasoning-profile preference).
+
+- ChatGPT and Gemini run as their official web experiences inside WKWebView; sign-in, model access, image/file features, and usage limits remain governed by each provider's account and service.
+- The FPS selector is a target/preference only. Actual frame rate is constrained by the device display, iOS, WebKit, and the loaded page. 360/670 FPS are not guaranteed.
+- The reasoning-profile selector stores a UI preference; it cannot force an IQ score or change the provider's model capabilities.
+- The AI file vault currently stores imported files locally in the app sandbox. It is not yet synchronized to Cloud storage.
+- No AI provider API proxy, web-search/research orchestration, or unlimited Plus entitlement is claimed as implemented. These require provider API credentials, backend endpoints, usage controls, and a deployed service.
+
 ## Thư viện đa phương tiện và YouTube
 
 - Thư viện hỗ trợ chọn và lưu nhiều ảnh/video từ Photos; video có thể phát trong ứng dụng với âm thanh, thanh tua, hiển thị thời lượng, tua lùi/tiến 10 giây, phát/tạm dừng và tắt/bật tiếng.
