@@ -14,7 +14,8 @@ private struct VirtualApp: Identifiable {
         .init(id: "safari", title: "Safari", symbol: "safari.fill", tint: .cyan),
         .init(id: "calculator", title: "Máy tính", symbol: "calculator.fill", tint: .orange),
         .init(id: "calendar", title: "Lịch", symbol: "calendar", tint: .red),
-        .init(id: "clock", title: "Đồng hồ", symbol: "clock.fill", tint: .orange)
+        .init(id: "clock", title: "Đồng hồ", symbol: "clock.fill", tint: .orange),
+        .init(id: "chatgpt", title: "ChatGPT AI", symbol: "sparkles", tint: .green)
     ]
 }
 
@@ -309,6 +310,7 @@ struct IOS28VirtualView: View {
                 case "photos": placeholderContent("Ảnh", symbol: "photo.on.rectangle.angled", detail: "Thư viện ảnh minh họa của thiết bị ảo.")
                 case "files": placeholderContent("Tệp", symbol: "folder", detail: "Không thay đổi tệp thật trong Thư viện Troll Store.")
                 case "safari": placeholderContent("Safari", symbol: "safari", detail: "Trình duyệt đang ở chế độ giao diện mô phỏng.")
+                case "chatgpt": ChatGPTVirtualView()
                 case "calendar": placeholderContent("Lịch", symbol: "calendar", detail: Date.now.formatted(date: .complete, time: .omitted))
                 default: placeholderContent("Đồng hồ", symbol: "clock", detail: Date.now.formatted(date: .omitted, time: .shortened))
                 }
