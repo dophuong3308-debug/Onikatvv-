@@ -64,7 +64,7 @@ struct ChatGPTVirtualView: View {
 
             ZStack {
                 Color(uiColor: .systemBackground)
-                AIWebContainer(url: provider.url, reloadID: reloadID, compactMode: compactMode)
+                AIWebContainer(url: provider.url, reloadID: reloadID, compactMode: compactMode, animationScale: animationScale)
                     .id(reloadID)
             }
             .overlay(alignment: .bottomTrailing) {
@@ -334,6 +334,7 @@ private struct AIWebContainer: UIViewRepresentable {
     let url: URL
     let reloadID: UUID
     let compactMode: Bool
+    let animationScale: Double
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
@@ -352,6 +353,7 @@ private struct AIWebContainer: UIViewRepresentable {
         if webView.url?.host != url.host {
             webView.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 30))
         }
-        webView.scrollView.contentInset = compactMode ? UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0) : .zero
+        webView.scrollView.contentInsetAdjustmentBehavior = compactMode ? .never : .automatic
+        webView.scrollView.decelerationRate = animationScale >= 1.2 ? .fast : (animationScale <= 0.8 ? .normal : UIScrollView.DecelerationRate(rawValue: 0.994))
     }
 }
