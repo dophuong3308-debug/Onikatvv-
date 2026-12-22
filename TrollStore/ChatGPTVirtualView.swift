@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import UIKit
 import UniformTypeIdentifiers
 
 private enum AIWebProvider: String, CaseIterable, Identifiable {
@@ -234,7 +235,7 @@ struct ChatGPTVirtualView: View {
                 }
                 Section("Tệp của bạn") {
                     if storedFiles.isEmpty {
-                        ContentUnavailableView("Chưa có tệp", systemImage: "folder", description: Text("Nhấn nút + để thêm ảnh hoặc tài liệu."))
+                        VStack(spacing: 8) { Image(systemName: "folder").font(.largeTitle).foregroundStyle(.secondary); Text("Chưa có tệp").font(.headline); Text("Nhấn nút + để thêm ảnh hoặc tài liệu.").font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity).padding(.vertical, 20)
                     } else {
                         ForEach(storedFiles, id: \.path) { file in
                             HStack(spacing: 10) {
@@ -259,8 +260,8 @@ struct ChatGPTVirtualView: View {
             }
             .navigationTitle("Ổ lưu trữ riêng")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { EditButton() }
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarLeading) { EditButton() }
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
                     Button { showingImporter = true } label: { Image(systemName: "plus") }
                     Button("Đóng") { showingStorage = false }
                 }
