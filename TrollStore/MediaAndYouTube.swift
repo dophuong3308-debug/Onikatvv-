@@ -791,6 +791,9 @@ private struct YouTubeWebViewSheet: View {
                 )
             }
         }
+        // Keep the full-screen YouTube surface from competing with system
+        // accessibility overlays or interpreting a drag as a swipe-to-dismiss.
+        .interactiveDismissDisabled()
         .statusBarHidden(false)
     }
 
@@ -974,7 +977,15 @@ private struct YouTubeEmbeddedBrowser: UIViewRepresentable {
     let session: YouTubeBrowserSession
 
     func makeUIView(context: Context) -> WKWebView {
-        session.webView
+        let webView = session.webView
+        // Keep ordinary page scrolling responsive without cancelling ongoing
+        // touch sequences unnecessarily. System accessibility overlays remain
+        // managed by iOS and are not replaced by app-level gestures.
+        webView.scrollView.delaysContentTouches = false
+        webView.scrollView.canCancelContentTouches = true
+        webView.scrollView.panGestureRecognizer.cancelsTouchesInView = false
+        webView.scrollView.isDirectionalLockEnabled = true
+        return webView
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
