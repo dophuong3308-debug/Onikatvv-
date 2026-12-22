@@ -24,7 +24,7 @@ struct IOS28VirtualView: View {
     @AppStorage("IOS28VirtualWiFi") private var wifiEnabled = true
     @AppStorage("IOS28VirtualBluetooth") private var bluetoothEnabled = true
     @AppStorage("IOS28VirtualDarkMode") private var darkMode = true
-    @AppStorage("IOS28VirtualInstalledApps") private var installedAppsRaw = "settings,photos,files,notes,safari,calculator,calendar,clock"
+    @AppStorage("IOS28VirtualInstalledApps") private var installedAppsRaw = "settings,photos,files,notes,safari,calculator,calendar,clock,chatgpt"
     @AppStorage("IOS28VirtualNotes") private var savedNote = ""
     @State private var activeApp: String?
     @State private var showingControlCenter = false
