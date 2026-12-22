@@ -53,12 +53,13 @@ jobs:
       - name: Publish public Android APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-v1.0.1
-          name: Troll Store VIP Android v1.0.1
+          tag_name: android-v1.0.3
+          name: Troll Store VIP Android v1.0.3
           make_latest: false
           body: |
-            Android companion build for Troll Store VIP.
+            Troll Store VIP Android v1.0.3.
 
+            Built from the Android companion project in the repository.
             This APK is signed with the standard Android debug key for direct testing and installation.
             Some areas remain UI-only and are not connected to production services yet.
           files: |
