@@ -57,6 +57,28 @@ struct TikTokView: View {
                 Text("TikTok")
             }
 
+            Section("Trợ lý AI") {
+                HStack(spacing: 12) {
+                    Link(destination: URL(string: "https://gemini.google.com/")!) {
+                        Label("Gemini", systemImage: "sparkles")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(Color.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    Link(destination: URL(string: "https://chatgpt.com/")!) {
+                        Label("ChatGPT", systemImage: "bubble.left.and.bubble.right.fill")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                }
+                Text("Mở trợ lý AI chính thức. Bạn có thể đăng nhập và sử dụng các chức năng gửi nội dung mà dịch vụ hỗ trợ; hạn mức miễn phí do từng nhà cung cấp quy định.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
             // Reuse the app's existing YouTube in-app viewer, including its
             // full-screen presentation, minimize/restore and exit controls.
             YouTubeWebViewSection()
