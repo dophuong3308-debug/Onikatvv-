@@ -546,7 +546,7 @@ private struct LibraryView: View {
                             Button {
                                 saveMediaToPhotos(Array(selectedMediaForPhotos))
                             } label: {
-                                Label("Lưu vào Ảnh (\\(selectedMediaForPhotos.count))", systemImage: "photo.badge.arrow.down")
+                                Label("Lưu vào Ảnh (\(selectedMediaForPhotos.count))", systemImage: "photo.badge.arrow.down")
                             }
                             .buttonStyle(.borderedProminent)
                             .disabled(selectedMediaForPhotos.isEmpty)
