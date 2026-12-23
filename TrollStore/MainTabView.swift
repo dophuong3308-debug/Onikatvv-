@@ -5,6 +5,7 @@ import WebKit
 import UIKit
 import UniformTypeIdentifiers
 import AVKit
+import ImageIO
 
 private enum StoreTab: String, CaseIterable {
     case library = "Thư viện"
@@ -563,21 +564,7 @@ private struct LibraryView: View {
                             ForEach(imageFiles, id: \.absoluteString) { url in
                                 VStack(alignment: .leading, spacing: 5) {
                                     ZStack(alignment: .topTrailing) {
-                                        Group {
-                                            if let image = UIImage(contentsOfFile: url.path) {
-                                                Image(uiImage: image)
-                                                    .resizable()
-                                                    .scaledToFill()
-                                            } else {
-                                                RoundedRectangle(cornerRadius: 10)
-                                                    .fill(.secondary.opacity(0.12))
-                                                    .overlay(Image(systemName: "photo").font(.title2))
-                                            }
-                                        }
-                                        .frame(height: 92)
-                                        .frame(maxWidth: .infinity)
-                                        .clipped()
-                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                        LibraryThumbnailView(url: url)
                                         if isSelectingMediaForPhotos {
                                             Button {
                                                 toggleMediaSelection(url)
@@ -921,6 +908,68 @@ private struct LibraryView: View {
     private func fileSize(_ url: URL) -> String {
         let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
         return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+}
+
+private enum LibraryThumbnailCache {
+    static let images = NSCache<NSString, UIImage>()
+}
+
+private struct LibraryThumbnailView: View {
+    let url: URL
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(.secondary.opacity(0.12))
+                    .overlay {
+                        Image(systemName: "photo")
+                            .font(.title2)
+                            .foregroundStyle(.secondary)
+                    }
+            }
+        }
+        .frame(height: 92)
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .task(id: url) {
+            let cacheKey = url.path as NSString
+            if let cached = LibraryThumbnailCache.images.object(forKey: cacheKey) {
+                image = cached
+                return
+            }
+
+            await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .utility).async {
+                    let options: [CFString: Any] = [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceThumbnailMaxPixelSize: 360,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceShouldCacheImmediately: true
+                    ]
+                    var thumbnail: UIImage?
+                    if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                       let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+                        thumbnail = UIImage(cgImage: cgImage)
+                        if let thumbnail {
+                            LibraryThumbnailCache.images.setObject(thumbnail, forKey: cacheKey)
+                        }
+                    }
+
+                    DispatchQueue.main.async {
+                        image = thumbnail
+                        continuation.resume()
+                    }
+                }
+            }
+        }
     }
 }
 
