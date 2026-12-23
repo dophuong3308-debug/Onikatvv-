@@ -340,6 +340,8 @@ private struct LibraryView: View {
     @State private var shareFile: ShareableFile?
     @State private var exportFile: ExportableFile?
     @State private var shareSaveError: String?
+    @State private var isSelectingMediaForPhotos = false
+    @State private var selectedMediaForPhotos: Set<URL> = []
 
     private var imageFiles: [URL] {
         store.files.filter { ["jpg", "jpeg", "png", "heic", "gif", "webp", "tiff", "bmp"].contains($0.pathExtension.lowercased()) }
@@ -531,6 +533,27 @@ private struct LibraryView: View {
                     }
                 }
 
+                Section {
+                    HStack(spacing: 12) {
+                        Button(isSelectingMediaForPhotos ? "Hủy chọn" : "Chọn nhiều ảnh/video") {
+                            isSelectingMediaForPhotos.toggle()
+                            if !isSelectingMediaForPhotos { selectedMediaForPhotos.removeAll() }
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.cyan)
+                        Spacer()
+                        if isSelectingMediaForPhotos {
+                            Button {
+                                saveMediaToPhotos(Array(selectedMediaForPhotos))
+                            } label: {
+                                Label("Lưu vào Ảnh (\\(selectedMediaForPhotos.count))", systemImage: "photo.badge.arrow.down")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(selectedMediaForPhotos.isEmpty)
+                        }
+                    }
+                }
+
                 Section("Ảnh trong thư viện") {
                     if imageFiles.isEmpty {
                         Text("Chưa có ảnh. Bạn có thể thêm ảnh từ Photos hoặc tìm ảnh trên Google.")
@@ -539,19 +562,36 @@ private struct LibraryView: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 12)], spacing: 12) {
                             ForEach(imageFiles, id: \.absoluteString) { url in
                                 VStack(alignment: .leading, spacing: 5) {
-                                    if let image = UIImage(contentsOfFile: url.path) {
-                                        Image(uiImage: image)
-                                            .resizable()
-                                            .scaledToFill()
-                                            .frame(height: 92)
-                                            .frame(maxWidth: .infinity)
-                                            .clipped()
-                                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                                    } else {
-                                        RoundedRectangle(cornerRadius: 10)
-                                            .fill(.secondary.opacity(0.12))
-                                            .frame(height: 92)
-                                            .overlay(Image(systemName: "photo").font(.title2))
+                                    ZStack(alignment: .topTrailing) {
+                                        Group {
+                                            if let image = UIImage(contentsOfFile: url.path) {
+                                                Image(uiImage: image)
+                                                    .resizable()
+                                                    .scaledToFill()
+                                            } else {
+                                                RoundedRectangle(cornerRadius: 10)
+                                                    .fill(.secondary.opacity(0.12))
+                                                    .overlay(Image(systemName: "photo").font(.title2))
+                                            }
+                                        }
+                                        .frame(height: 92)
+                                        .frame(maxWidth: .infinity)
+                                        .clipped()
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                        if isSelectingMediaForPhotos {
+                                            Button {
+                                                toggleMediaSelection(url)
+                                            } label: {
+                                                Image(systemName: selectedMediaForPhotos.contains(url) ? "checkmark.circle.fill" : "circle")
+                                                    .font(.title2)
+                                                    .symbolRenderingMode(.palette)
+                                                    .foregroundStyle(.white, .cyan)
+                                                    .padding(5)
+                                                    .background(.black.opacity(0.55), in: Circle())
+                                            }
+                                            .buttonStyle(.plain)
+                                            .padding(5)
+                                        }
                                     }
                                     Text(url.lastPathComponent)
                                         .font(.caption2).lineLimit(1)
@@ -588,6 +628,16 @@ private struct LibraryView: View {
                     } else {
                         ForEach(videoFiles, id: \.absoluteString) { url in
                             HStack(spacing: 12) {
+                                if isSelectingMediaForPhotos {
+                                    Button {
+                                        toggleMediaSelection(url)
+                                    } label: {
+                                        Image(systemName: selectedMediaForPhotos.contains(url) ? "checkmark.circle.fill" : "circle")
+                                            .font(.title2)
+                                            .foregroundStyle(selectedMediaForPhotos.contains(url) ? .cyan : .secondary)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                                 Button {
                                     selectedVideoURL = url
                                     showingVideoPlayer = true
@@ -1824,27 +1874,45 @@ private func isVideoFile(_ url: URL) -> Bool {
 }
 
 private extension LibraryView {
-    func saveMediaToPhotos(_ url: URL) {
+    func toggleMediaSelection(_ url: URL) {
         guard isPhotoFile(url) || isVideoFile(url) else { return }
+        if selectedMediaForPhotos.contains(url) {
+            selectedMediaForPhotos.remove(url)
+        } else {
+            selectedMediaForPhotos.insert(url)
+        }
+    }
+
+    func saveMediaToPhotos(_ url: URL) {
+        saveMediaToPhotos([url])
+    }
+
+    func saveMediaToPhotos(_ urls: [URL]) {
+        let mediaURLs = urls.filter { isPhotoFile($0) || isVideoFile($0) }
+        guard !mediaURLs.isEmpty else { return }
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-            guard status == .authorized || status == .limited else {
+            guard status == .authorized else {
                 DispatchQueue.main.async {
                     shareSaveError = "Ứng dụng chưa được cấp quyền thêm ảnh/video vào thư viện Ảnh. Hãy cấp quyền trong Cài đặt iPhone."
                 }
                 return
             }
             PHPhotoLibrary.shared().performChanges {
-                if isVideoFile(url) {
-                    PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
-                } else {
-                    PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
+                for url in mediaURLs {
+                    if isVideoFile(url) {
+                        PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+                    } else {
+                        PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
+                    }
                 }
             } completionHandler: { success, error in
                 DispatchQueue.main.async {
                     if success {
-                        errorMessage = nil
+                        selectedMediaForPhotos.removeAll()
+                        isSelectingMediaForPhotos = false
+                        shareSaveError = nil
                     } else {
-                        shareSaveError = error?.localizedDescription ?? "Không thể ghi tệp vào thư viện Ảnh."
+                        shareSaveError = error?.localizedDescription ?? "Không thể lưu các mục đã chọn vào thư viện Ảnh."
                     }
                 }
             }
