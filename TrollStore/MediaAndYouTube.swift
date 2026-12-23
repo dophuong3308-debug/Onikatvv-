@@ -44,12 +44,22 @@ final class VideoPlaybackModel: ObservableObject {
     @Published private(set) var duration: Double = 0
     @Published private(set) var isPlaying = false
     @Published private(set) var isMuted = false
+    @Published private(set) var isLoading = true
+    @Published private(set) var playbackError: String?
 
     let player: AVPlayer
+    private let url: URL
+    private let asset: AVURLAsset
     private var timeObserver: Any?
+    private var didPrepare = false
 
     init(url: URL) {
-        player = AVPlayer(url: url)
+        self.url = url
+        asset = AVURLAsset(
+            url: url,
+            options: [AVURLAssetPreferPreciseDurationAndTimingKey: true]
+        )
+        player = AVPlayer()
         player.isMuted = false
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
@@ -70,7 +80,48 @@ final class VideoPlaybackModel: ObservableObject {
         }
     }
 
+    func prepareAndPlay() async {
+        guard !didPrepare else {
+            player.play()
+            return
+        }
+        isLoading = true
+        playbackError = nil
+        defer { isLoading = false }
+
+        guard url.isFileURL, FileManager.default.fileExists(atPath: url.path) else {
+            playbackError = "Không tìm thấy tệp video trong Thư viện. Có thể tệp đã bị di chuyển hoặc xóa."
+            return
+        }
+
+        do {
+            let playable = try await asset.load(.isPlayable)
+            guard playable else {
+                playbackError = "Định dạng hoặc codec của video này không được iPhone hỗ trợ."
+                return
+            }
+            let tracks = try await asset.load(.tracks)
+            guard tracks.contains(where: { $0.mediaType == .video }) else {
+                playbackError = "Tệp đã chọn không chứa luồng hình ảnh video hợp lệ."
+                return
+            }
+
+            let item = AVPlayerItem(asset: asset)
+            player.replaceCurrentItem(with: item)
+            didPrepare = true
+            playbackError = nil
+            player.play()
+            isPlaying = true
+        } catch {
+            playbackError = "Không thể đọc video: \(error.localizedDescription)"
+        }
+    }
+
     func togglePlayback() {
+        if !didPrepare {
+            Task { await prepareAndPlay() }
+            return
+        }
         if isPlaying {
             player.pause()
             isPlaying = false
@@ -84,6 +135,7 @@ final class VideoPlaybackModel: ObservableObject {
     }
 
     func seek(to seconds: Double) {
+        guard didPrepare else { return }
         let upperBound = duration > 0 ? duration : max(seconds, 0)
         let target = min(max(seconds, 0), upperBound)
         player.seek(
@@ -133,13 +185,37 @@ struct VideoPlaybackSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 16) {
-                VideoPlayer(player: playback.player)
-                    .background(.black)
-                    .frame(maxHeight: .infinity)
+                ZStack {
+                    VideoPlayer(player: playback.player)
+                    if playback.isLoading {
+                        ProgressView("Đang tải video…")
+                            .padding(14)
+                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    } else if let error = playback.playbackError {
+                        VStack(spacing: 10) {
+                            Image(systemName: "video.slash")
+                                .font(.system(size: 34))
+                            Text(error)
+                                .font(.footnote)
+                                .multilineTextAlignment(.center)
+                            Button("Thử phát lại") {
+                                Task { await playback.prepareAndPlay() }
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        .padding(18)
+                        .foregroundStyle(.white)
+                        .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 14))
+                        .padding()
+                    }
+                }
+                .background(.black)
+                .frame(maxHeight: .infinity)
 
                 VStack(spacing: 12) {
                     Slider(value: progress, in: 0...max(playback.duration, 0.1))
                         .tint(.accentColor)
+                        .disabled(playback.duration <= 0)
 
                     HStack {
                         Text(Self.timeString(playback.currentTime))
@@ -192,7 +268,7 @@ struct VideoPlaybackSheet: View {
                     }
                 }
             }
-            .onAppear { playback.player.play() }
+            .task { await playback.prepareAndPlay() }
             .onDisappear { playback.stop() }
         }
     }
