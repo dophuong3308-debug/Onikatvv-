@@ -1,4 +1,5 @@
 name: Build TrollStore VIP IPA
+# Trigger a fresh macOS Xcode build
 
 on:
   workflow_dispatch:
