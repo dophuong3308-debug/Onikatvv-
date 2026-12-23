@@ -634,7 +634,7 @@ private struct LibraryView: View {
                                     } label: {
                                         Image(systemName: selectedMediaForPhotos.contains(url) ? "checkmark.circle.fill" : "circle")
                                             .font(.title2)
-                                            .foregroundStyle(selectedMediaForPhotos.contains(url) ? .cyan : .secondary)
+                                            .foregroundStyle(selectedMediaForPhotos.contains(url) ? Color.cyan : Color.secondary)
                                     }
                                     .buttonStyle(.plain)
                                 }
