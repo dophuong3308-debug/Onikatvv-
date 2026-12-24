@@ -1128,7 +1128,7 @@ private struct CloudView: View {
                         }
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        Text("Dung lượng hiển thị tối đa: 99.999 GB (ảo)")
+                        Text("\(ByteCountFormatter.string(fromByteCount: usedBytes, countStyle: .file)) / 99.999 GB (dung lượng ảo)")
                             .font(.caption.bold())
                             .foregroundStyle(.cyan)
                         Text("\(localStore.files.count) tệp đang lưu trên iPhone.")
