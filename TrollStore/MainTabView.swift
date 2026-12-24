@@ -111,10 +111,12 @@ struct MainTabView: View {
                         .environmentObject(api)
                         .tabItem { Label(StoreTab.beta.rawValue, systemImage: StoreTab.beta.symbol) }
                         .tag(StoreTab.beta)
+                    #if !PUBLIC_EDITION
                     AdminView()
                         .environmentObject(api)
                         .tabItem { Label(StoreTab.admin.rawValue, systemImage: StoreTab.admin.symbol) }
                         .tag(StoreTab.admin)
+                    #endif
                     CloudView()
                         .environmentObject(api)
                         .tabItem { Label(StoreTab.cloud.rawValue, systemImage: StoreTab.cloud.symbol) }
