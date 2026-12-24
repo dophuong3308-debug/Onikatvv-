@@ -12,7 +12,7 @@ struct IPADownloadManagerView: View {
 
     private var folder: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("TrollStoreLibrary/Downloads", isDirectory: true)
+            .appendingPathComponent("TrollStoreLibrary", isDirectory: true)
     }
 
     var body: some View {
@@ -84,14 +84,37 @@ struct IPADownloadManagerView: View {
                 throw NSError(domain: "IPADownload", code: http.statusCode,
                               userInfo: [NSLocalizedDescriptionKey: "Máy chủ trả về HTTP \(http.statusCode)."])
             }
-            let ext = url.pathExtension.lowercased()
+            let httpResponse = response as? HTTPURLResponse
+            let finalURL = httpResponse?.url ?? url
+            let suggestedName = httpResponse?.suggestedFilename ?? finalURL.lastPathComponent
+            let ext = URL(fileURLWithPath: suggestedName).pathExtension.lowercased()
             guard ["ipa", "tipa"].contains(ext) else {
                 throw NSError(domain: "IPADownload", code: 2,
-                              userInfo: [NSLocalizedDescriptionKey: "Liên kết phải tải trực tiếp tệp .ipa hoặc .tipa."])
+                              userInfo: [NSLocalizedDescriptionKey: "Không nhận diện được phần mở rộng .ipa hoặc .tipa từ phản hồi tải xuống."])
+            }
+            let handle = try FileHandle(forReadingFrom: temp)
+            let signature = try handle.read(upToCount: 4) ?? Data()
+            try handle.close()
+            let isZipArchive = signature.count >= 4 && signature[0] == 0x50 && signature[1] == 0x4B
+                && ([0x03, 0x05, 0x07].contains(signature[2]))
+            guard isZipArchive else {
+                throw NSError(domain: "IPADownload", code: 3,
+                              userInfo: [NSLocalizedDescriptionKey: "Tệp tải về không có chữ ký ZIP hợp lệ của gói IPA/TIPA."])
             }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let safeName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
-                .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            let rawName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let safeName = rawName
+                .replacingOccurrences(of: "/", with: "-")
+                .replacingOccurrences(of: ":", with: "-")
+                .replacingOccurrences(of: "\\", with: "-")
+                .replacingOccurrences(of: "?", with: "-")
+                .replacingOccurrences(of: "*", with: "-")
+                .replacingOccurrences(of: "\\n", with: "")
+                .trimmingCharacters(in: CharacterSet(charactersIn: " ."))
+            guard !safeName.isEmpty else {
+                throw NSError(domain: "IPADownload", code: 4,
+                              userInfo: [NSLocalizedDescriptionKey: "Tên ứng dụng không hợp lệ."])
+            }
             var target = folder.appendingPathComponent("\(safeName).\(ext)")
             if FileManager.default.fileExists(atPath: target.path) {
                 target = folder.appendingPathComponent("\(safeName)-\(Int(Date().timeIntervalSince1970)).\(ext)")
