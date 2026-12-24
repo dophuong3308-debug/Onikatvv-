@@ -231,7 +231,7 @@ final class RemoteAPI: ObservableObject {
         var payload: [String: Any] = ["mode": permanent ? "permanent" : "timed"]
         if !permanent { payload["durationDays"] = durationDays }
         return try await send(
-            base: base, path: "/api/admin/license-requests/\\(requestID)/approve", method: "POST",
+            base: base, path: "/api/admin/license-requests/\(requestID)/approve", method: "POST",
             body: try JSONSerialization.data(withJSONObject: payload)
         )
     }
@@ -239,7 +239,7 @@ final class RemoteAPI: ObservableObject {
     func rejectLicenseRequest(base: String, requestID: String, note: String = "") async throws {
         struct Success: Decodable { let ok: Bool; let status: String }
         let _: Success = try await send(
-            base: base, path: "/api/admin/license-requests/\\(requestID)/reject", method: "POST",
+            base: base, path: "/api/admin/license-requests/\(requestID)/reject", method: "POST",
             body: try JSONSerialization.data(withJSONObject: ["note": note])
         )
     }
@@ -247,7 +247,7 @@ final class RemoteAPI: ObservableObject {
     func revokeEntitlement(base: String, entitlementID: String) async throws {
         struct Success: Decodable { let ok: Bool; let status: String }
         let _: Success = try await send(
-            base: base, path: "/api/admin/entitlements/\\(entitlementID)/revoke", method: "POST", body: nil
+            base: base, path: "/api/admin/entitlements/\(entitlementID)/revoke", method: "POST", body: nil
         )
     }
 
