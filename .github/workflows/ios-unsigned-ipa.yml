@@ -107,8 +107,8 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-180
-          name: Troll Store build 180
+          tag_name: build-181
+          name: Troll Store build 181
           make_latest: true
           files: build/Troll_Store_UNSIGNED.ipa
           fail_on_unmatched_files: true
