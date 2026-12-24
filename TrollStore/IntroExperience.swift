@@ -297,7 +297,77 @@ private struct AnimatedIntroPlayer: View {
     }
 }
 
-private final class IntroSoundtrack {
+
+private struct IntroAgreementView: View {
+    let language: IntroLanguage
+    let onAccept: () -> Void
+    @State private var confirmed = false
+
+    private var isVietnamese: Bool { language == .vietnamese }
+
+    var body: some View {
+        ZStack {
+            IntroBackdrop()
+            VStack(spacing: 16) {
+                Image(systemName: "doc.text.fill")
+                    .font(.system(size: 38, weight: .bold))
+                    .foregroundStyle(.cyan)
+                Text(isVietnamese ? "Thỏa thuận dịch vụ Troll Store VIP" : "Troll Store VIP Service Agreement")
+                    .font(.title2.bold())
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        agreementSection(isVietnamese ? "1. Phạm vi dịch vụ" : "1. Service scope",
+                            isVietnamese ? "Ứng dụng cung cấp giao diện quản lý thư viện, tệp IPA/TIPA/ZIP/TAR và nội dung đa phương tiện do người dùng thêm vào. Khả năng ký, cài đặt hoặc kết nối phụ thuộc iOS, thiết bị và dịch vụ bên thứ ba." : "The app provides library management for IPA/TIPA/ZIP/TAR files and media added by the user. Signing, installation and connectivity depend on iOS, the device and third-party services.")
+                        agreementSection(isVietnamese ? "2. Sử dụng hợp pháp" : "2. Lawful use",
+                            isVietnamese ? "Chỉ sử dụng ứng dụng với tệp và nội dung mà bạn có quyền sử dụng. Không dùng ứng dụng để phát tán mã độc, xâm phạm quyền riêng tư hoặc vi phạm quyền sở hữu trí tuệ." : "Use the app only with files and content you are authorized to use. Do not distribute malware, violate privacy or infringe intellectual-property rights.")
+                        agreementSection(isVietnamese ? "3. Quyền riêng tư" : "3. Privacy",
+                            isVietnamese ? "Dữ liệu chỉ nên được xử lý theo chức năng và thông báo quyền riêng tư thực tế của ứng dụng. Dịch vụ bên thứ ba có thể áp dụng chính sách riêng." : "Data should be processed only as described by the app's actual features and privacy notice. Third-party services may apply their own policies.")
+                        agreementSection(isVietnamese ? "4. Giới hạn trách nhiệm" : "4. Limitation of responsibility",
+                            isVietnamese ? "Ứng dụng được cung cấp theo khả năng hiện có. Nhà phát triển không bảo đảm mọi tệp, thiết bị hoặc dịch vụ bên ngoài đều tương thích." : "The app is provided as available. The developer does not guarantee compatibility with every file, device or external service.")
+                        agreementSection(isVietnamese ? "5. Nội dung và quyền sở hữu" : "5. Content and ownership",
+                            isVietnamese ? "Tên thương hiệu, giao diện và mã nguồn thuộc chủ sở hữu tương ứng. Nội dung của bên thứ ba vẫn thuộc quyền của bên đó." : "Branding, interface and source code remain the property of their respective owners. Third-party content remains owned by its providers.")
+                        agreementSection(isVietnamese ? "6. Cập nhật điều khoản" : "6. Updates",
+                            isVietnamese ? "Điều khoản có thể được cập nhật khi ứng dụng thay đổi. Hãy xem lại nội dung trước khi tiếp tục sử dụng phiên bản mới." : "Terms may be updated as the app changes. Review the current text before continuing with a new version.")
+                        Text(isVietnamese ? "Nếu bạn chưa đủ tuổi thành niên, hãy nhờ cha mẹ hoặc người giám hộ xem lại nội dung này trước khi tiếp tục." : "If you are under the age of majority, ask a parent or guardian to review these terms before continuing.")
+                            .font(.footnote.bold())
+                            .foregroundStyle(.yellow)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.yellow.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .padding(14)
+                }
+                .frame(maxWidth: 480)
+                .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
+                Toggle(isVietnamese ? "Tôi đã đọc và hiểu nội dung trên." : "I have read and understood the terms above.", isOn: $confirmed)
+                    .font(.footnote)
+                    .tint(.cyan)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: 460)
+                Button(action: onAccept) {
+                    Text(isVietnamese ? "Đồng ý và tiếp tục" : "Agree and continue")
+                        .font(.headline.bold())
+                        .foregroundStyle(.black)
+                        .frame(maxWidth: 460)
+                        .padding(.vertical, 15)
+                        .background(confirmed ? Color.cyan : Color.gray, in: Capsule())
+                }
+                .disabled(!confirmed)
+            }
+            .padding(20)
+        }
+    }
+
+    private func agreementSection(_ title: String, _ body: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.headline).foregroundStyle(.cyan)
+            Text(body).font(.subheadline).foregroundStyle(.white.opacity(0.78))
+        }
+    }
+}
+\nprivate final class IntroSoundtrack {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
 
