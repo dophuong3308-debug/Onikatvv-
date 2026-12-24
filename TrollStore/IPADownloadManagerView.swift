@@ -86,6 +86,10 @@ struct IPADownloadManagerView: View {
             }
             let httpResponse = response as? HTTPURLResponse
             let finalURL = httpResponse?.url ?? url
+            guard finalURL.scheme?.lowercased() == "https" else {
+                throw NSError(domain: "IPADownload", code: 5,
+                              userInfo: [NSLocalizedDescriptionKey: "Máy chủ chuyển hướng sang kết nối không an toàn. Chỉ chấp nhận HTTPS."])
+            }
             let suggestedName = httpResponse?.suggestedFilename ?? finalURL.lastPathComponent
             let ext = URL(fileURLWithPath: suggestedName).pathExtension.lowercased()
             guard ["ipa", "tipa"].contains(ext) else {
@@ -99,17 +103,17 @@ struct IPADownloadManagerView: View {
                 && ([0x03, 0x05, 0x07].contains(signature[2]))
             guard isZipArchive else {
                 throw NSError(domain: "IPADownload", code: 3,
-                              userInfo: [NSLocalizedDescriptionKey: "Tệp tải về không có chữ ký ZIP hợp lệ của gói IPA/TIPA."])
+                              userInfo: [NSLocalizedDescriptionKey: "Tệp tải về không phải kho ZIP hợp lệ."])
             }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let rawName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
-            let safeName = rawName
+            let noControlCharacters = String(rawName.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) })
+            let safeName = noControlCharacters
                 .replacingOccurrences(of: "/", with: "-")
                 .replacingOccurrences(of: ":", with: "-")
                 .replacingOccurrences(of: "\\", with: "-")
                 .replacingOccurrences(of: "?", with: "-")
                 .replacingOccurrences(of: "*", with: "-")
-                .replacingOccurrences(of: "\\n", with: "")
                 .trimmingCharacters(in: CharacterSet(charactersIn: " ."))
             guard !safeName.isEmpty else {
                 throw NSError(domain: "IPADownload", code: 4,
@@ -117,7 +121,7 @@ struct IPADownloadManagerView: View {
             }
             var target = folder.appendingPathComponent("\(safeName).\(ext)")
             if FileManager.default.fileExists(atPath: target.path) {
-                target = folder.appendingPathComponent("\(safeName)-\(Int(Date().timeIntervalSince1970)).\(ext)")
+                target = folder.appendingPathComponent("\(safeName)-\(UUID().uuidString.prefix(8)).\(ext)")
             }
             try FileManager.default.moveItem(at: temp, to: target)
             reload()
@@ -152,7 +156,13 @@ private struct DownloadShareItem: Identifiable {
 private struct DownloadShareSheet: UIViewControllerRepresentable {
     let url: URL
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let popover = controller.popoverPresentationController {
+            popover.sourceView = controller.view
+            popover.sourceRect = CGRect(x: controller.view.bounds.midX, y: controller.view.bounds.midY, width: 0, height: 0)
+            popover.permittedArrowDirections = []
+        }
+        return controller
     }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
