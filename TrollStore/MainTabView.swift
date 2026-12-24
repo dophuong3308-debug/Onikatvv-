@@ -589,6 +589,22 @@ private struct LibraryView: View {
                                             .onTapGesture {
                                                 if isSelectingMediaForPhotos { toggleMediaSelection(url) }
                                             }
+
+                                        // Quick-save control styled like the download action on generated images.
+                                        Button {
+                                            saveMediaToPhotos(url)
+                                        } label: {
+                                            Image(systemName: "arrow.down.to.line")
+                                                .font(.system(size: 14, weight: .bold))
+                                                .foregroundStyle(.white)
+                                                .frame(width: 34, height: 34)
+                                                .background(.black.opacity(0.68), in: Circle())
+                                                .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .padding(7)
+                                        .accessibilityLabel("Lưu ảnh vào Ảnh iPhone")
+
                                         if isSelectingMediaForPhotos {
                                             Image(systemName: selectedMediaForPhotos.contains(url) ? "checkmark.circle.fill" : "circle")
                                                 .font(.title2)
