@@ -611,8 +611,9 @@ private struct LibraryView: View {
                                                 .symbolRenderingMode(.palette)
                                                 .foregroundStyle(.white, .cyan)
                                                 .padding(6)
-                                                .background(.black.opacity(0.62), in: Circle())
+                                                .background(.black.opacity(0.72), in: Circle())
                                                 .padding(5)
+                                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                                                 .allowsHitTesting(false)
                                         }
                                     }
@@ -2011,7 +2012,7 @@ private extension LibraryView {
         let mediaURLs = urls.filter { isPhotoFile($0) || isVideoFile($0) }
         guard !mediaURLs.isEmpty else { return }
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-            guard status == .authorized || status == .limited else {
+            guard status == .authorized else {
                 DispatchQueue.main.async {
                     shareSaveError = "Troll Store VIP chưa được cấp quyền lưu ảnh/video vào ứng dụng Ảnh. Hãy mở Cài đặt > Quyền riêng tư & Bảo mật > Ảnh và cấp quyền cho Troll Store VIP."
                 }
