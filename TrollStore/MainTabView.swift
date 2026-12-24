@@ -691,6 +691,12 @@ private struct LibraryView: View {
                                     } label: {
                                         Label("Lưu video vào Ảnh", systemImage: "photo.badge.arrow.down")
                                     }
+                                    Button(role: .destructive) {
+                                        store.remove(url)
+                                        selectedMediaForPhotos.remove(url)
+                                    } label: {
+                                        Label("Xóa video khỏi thư viện", systemImage: "trash")
+                                    }
                                 } label: {
                                     Image(systemName: "ellipsis.circle")
                                 }
