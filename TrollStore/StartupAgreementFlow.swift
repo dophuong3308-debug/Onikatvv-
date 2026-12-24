@@ -11,6 +11,7 @@ struct StartupAgreementFlow<Content: View>: View {
     @State private var introTask: Task<Void, Never>?
     @State private var mascotPulse = false
     @State private var speech = AVSpeechSynthesizer()
+    @State private var introMusic: IntroMusicPlayer?
 
     private let agreementVersion = "1.0"
     private let content: Content
@@ -43,6 +44,7 @@ struct StartupAgreementFlow<Content: View>: View {
         .onDisappear {
             introTask?.cancel()
             speech.stopSpeaking(at: .immediate)
+            stopMusic()
         }
     }
 
@@ -102,6 +104,7 @@ struct StartupAgreementFlow<Content: View>: View {
         }
         .onAppear {
             mascotPulse = true
+            startMusic()
             if !speech.isSpeaking {
                 speak("Xin chào! Mình là trợ lý Troll Store VIP. Bạn có thể quản lý thư viện ứng dụng và các tệp IPA, TIPA, ZIP tại một nơi; xem thông tin ứng dụng, kiểm tra và chỉnh sửa metadata của tệp tương thích; quản lý chứng chỉ và hồ sơ cấp phép để hỗ trợ quy trình ký khi thiết bị, chứng chỉ và phiên bản iOS đáp ứng yêu cầu. Các khu vực Cloud và Dự án gom công cụ liên quan vào một giao diện. Bạn có thể chọn tệp, xem chi tiết và kiểm tra trước khi thao tác. Hãy chỉ sử dụng tệp bạn có quyền và sao lưu dữ liệu quan trọng. Sau phần giới thiệu, vui lòng đọc Thỏa thuận dịch vụ và quyền riêng tư.")
             }
@@ -210,15 +213,29 @@ struct StartupAgreementFlow<Content: View>: View {
             }
             introCompleted = true
             speech.stopSpeaking(at: .immediate)
+            stopMusic()
             phase = .copyright
         }
     }
 
     private func acceptAgreement() {
+        stopMusic()
         agreementAccepted = true
         introCompleted = true
         UserDefaults.standard.set(true, forKey: "hasSeenNeonWelcome")
         phase = .app
+    }
+
+    private func startMusic() {
+        guard introMusic == nil else { return }
+        let player = IntroMusicPlayer()
+        player.start()
+        introMusic = player
+    }
+
+    private func stopMusic() {
+        introMusic?.stop()
+        introMusic = nil
     }
 
     private func speak(_ text: String) {
