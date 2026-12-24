@@ -6,6 +6,7 @@ import UIKit
 import UniformTypeIdentifiers
 import AVKit
 import ImageIO
+import LocalAuthentication
 
 private enum StoreTab: String, CaseIterable {
     case library = "Thư viện"
@@ -110,10 +111,12 @@ struct MainTabView: View {
                         .environmentObject(api)
                         .tabItem { Label(StoreTab.beta.rawValue, systemImage: StoreTab.beta.symbol) }
                         .tag(StoreTab.beta)
+                    #if !PUBLIC_EDITION
                     AdminView()
                         .environmentObject(api)
                         .tabItem { Label(StoreTab.admin.rawValue, systemImage: StoreTab.admin.symbol) }
                         .tag(StoreTab.admin)
+                    #endif
                     CloudView()
                         .environmentObject(api)
                         .tabItem { Label(StoreTab.cloud.rawValue, systemImage: StoreTab.cloud.symbol) }
@@ -1110,30 +1113,169 @@ private struct BetaView: View {
 }
 
 private struct AdminView: View {
+    @EnvironmentObject private var api: RemoteAPI
+    @AppStorage("trollStoreAdminAPIBase") private var serverAddress = ""
+    @State private var isUnlocked = false
+    @State private var requests: [LicenseRequestItem] = []
+    @State private var entitlements: [EntitlementItem] = []
+    @State private var durationDays = 30
+    @State private var status = "Xác thực Face ID để mở trung tâm quản lý giấy phép."
+    @State private var isBusy = false
+
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    Label("Tất cả tính năng người dùng: MIỄN PHÍ", systemImage: "crown.fill")
-                        .font(.headline)
-                        .foregroundStyle(.yellow)
-                    Text("Không cần tài khoản, mật khẩu, mã VIP, gia hạn hoặc thanh toán để sử dụng các tab trong ứng dụng.")
-                        .font(.footnote)
+                Section("Kết nối máy chủ") {
+                    TextField("Địa chỉ API HTTPS", text: $serverAddress)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                        .autocorrectionDisabled()
+                    Text("Máy chủ phải được triển khai HTTPS và tài khoản API hiện tại phải có quyền Admin.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button {
+                        Task { await unlockAndRefresh() }
+                    } label: {
+                        Label(isUnlocked ? "Làm mới dữ liệu Admin" : "Mở khóa bằng Face ID", systemImage: "faceid")
+                    }
+                    .disabled(isBusy || serverAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                Section("Quyền truy cập") {
-                    Label("TrollStore Official — miễn phí", systemImage: "checkmark.circle.fill")
-                    Label("BETA PLUS — miễn phí", systemImage: "checkmark.circle.fill")
-                    Label("Kho lưu trữ trên thiết bị — miễn phí", systemImage: "checkmark.circle.fill")
-                    Label("Project, trình duyệt và các tab tiện ích — miễn phí", systemImage: "checkmark.circle.fill")
+
+                if isUnlocked {
+                    Section("Yêu cầu đang chờ") {
+                        if requests.filter({ $0.status == "pending" }).isEmpty {
+                            Text("Không có yêu cầu cấp phép đang chờ.")
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(requests.filter { $0.status == "pending" }) { request in
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(request.email).font(.headline)
+                                Text("Mã yêu cầu: \(request.id)")
+                                    .font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
+                                HStack {
+                                    Button("Vĩnh viễn") {
+                                        Task { await approve(request, permanent: true) }
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    Button("Có thời hạn") {
+                                        Task { await approve(request, permanent: false) }
+                                    }
+                                    .buttonStyle(.bordered)
+                                    Button("Từ chối", role: .destructive) {
+                                        Task { await reject(request) }
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                    Section("Thời hạn cấp phép") {
+                        Stepper("Thời hạn: \(durationDays) ngày", value: $durationDays, in: 1...36500)
+                        Text("Chọn Vĩnh viễn để cấp không thời hạn. Chọn Có thời hạn để áp dụng số ngày ở trên.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Section("Giấy phép đã cấp") {
+                        if entitlements.isEmpty {
+                            Text("Chưa có giấy phép nào.")
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(entitlements.filter { $0.status == "active" }) { entitlement in
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(entitlement.email).font(.headline)
+                                Text(entitlement.mode == "permanent" ? "Vĩnh viễn" : "Hết hạn: \(entitlement.expiresAt ?? "Không rõ")")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Button("Thu hồi quyền", role: .destructive) {
+                                    Task { await revoke(entitlement) }
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
                 }
-                Section("Lưu ý") {
-                    Text("Màn hình này là bảng thông tin quyền sử dụng miễn phí; không còn yêu cầu đăng nhập Admin và không cung cấp thao tác quản trị máy chủ hoặc cấp mã VIP.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+
+                Section("Trạng thái") {
+                    Text(status).font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("VIP Admin")
+            .toolbar {
+                if isUnlocked {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Khóa") {
+                            isUnlocked = false
+                            requests = []
+                            entitlements = []
+                            status = "Trung tâm Admin đã khóa."
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    @MainActor
+    private func unlockAndRefresh() async {
+        isBusy = true
+        defer { isBusy = false }
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
+            status = error?.localizedDescription ?? "Thiết bị không hỗ trợ Face ID."
+            return
+        }
+        do {
+            guard try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Mở trung tâm quản lý giấy phép Troll Store Admin") else {
+                status = "Xác thực Face ID không thành công."
+                return
+            }
+            isUnlocked = true
+            try await refreshData()
+        } catch {
+            isUnlocked = false
+            status = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func refreshData() async throws {
+        let base = serverAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        async let requestResult = api.licenseRequests(base: base)
+        async let entitlementResult = api.entitlements(base: base)
+        let (requestData, entitlementData) = try await (requestResult, entitlementResult)
+        requests = requestData.requests
+        entitlements = entitlementData.entitlements
+        status = "Đã tải \(requests.count) yêu cầu và \(entitlements.count) giấy phép."
+    }
+
+    @MainActor
+    private func approve(_ request: LicenseRequestItem, permanent: Bool) async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            _ = try await api.approveLicenseRequest(base: serverAddress, requestID: request.id, permanent: permanent, durationDays: durationDays)
+            try await refreshData()
+        } catch { status = error.localizedDescription }
+    }
+
+    @MainActor
+    private func reject(_ request: LicenseRequestItem) async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            try await api.rejectLicenseRequest(base: serverAddress, requestID: request.id)
+            try await refreshData()
+        } catch { status = error.localizedDescription }
+    }
+
+    @MainActor
+    private func revoke(_ entitlement: EntitlementItem) async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            try await api.revokeEntitlement(base: serverAddress, entitlementID: entitlement.id)
+            try await refreshData()
+        } catch { status = error.localizedDescription }
     }
 }
 

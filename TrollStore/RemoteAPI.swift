@@ -54,6 +54,43 @@ struct VIPStatus: Decodable {
     let expiresAt: String?
 }
 
+struct LicenseRequestItem: Decodable, Identifiable {
+    let id: String
+    let status: String
+    let createdAt: String
+    let reviewedAt: String?
+    let note: String?
+    let userId: String
+    let email: String
+}
+
+struct LicenseRequestsResponse: Decodable {
+    let requests: [LicenseRequestItem]
+}
+
+struct EntitlementItem: Decodable, Identifiable {
+    let id: String
+    let userId: String
+    let email: String
+    let mode: String
+    let status: String
+    let grantedAt: String
+    let expiresAt: String?
+    let revokedAt: String?
+}
+
+struct EntitlementsResponse: Decodable {
+    let entitlements: [EntitlementItem]
+}
+
+struct EntitlementGrant: Decodable {
+    let id: String
+    let userId: String
+    let mode: String
+    let status: String
+    let expiresAt: String?
+}
+
 private struct APIErrorResponse: Decodable {
     let error: String
 }
@@ -179,6 +216,38 @@ final class RemoteAPI: ObservableObject {
         try await send(
             base: base, path: "/api/admin/licenses", method: "POST",
             body: try JSONSerialization.data(withJSONObject: ["durationDays": durationDays])
+        )
+    }
+
+    func licenseRequests(base: String) async throws -> LicenseRequestsResponse {
+        try await send(base: base, path: "/api/admin/license-requests", method: "GET", body: nil)
+    }
+
+    func entitlements(base: String) async throws -> EntitlementsResponse {
+        try await send(base: base, path: "/api/admin/entitlements", method: "GET", body: nil)
+    }
+
+    func approveLicenseRequest(base: String, requestID: String, permanent: Bool, durationDays: Int = 30) async throws -> EntitlementGrant {
+        var payload: [String: Any] = ["mode": permanent ? "permanent" : "timed"]
+        if !permanent { payload["durationDays"] = durationDays }
+        return try await send(
+            base: base, path: "/api/admin/license-requests/\(requestID)/approve", method: "POST",
+            body: try JSONSerialization.data(withJSONObject: payload)
+        )
+    }
+
+    func rejectLicenseRequest(base: String, requestID: String, note: String = "") async throws {
+        struct Success: Decodable { let ok: Bool; let status: String }
+        let _: Success = try await send(
+            base: base, path: "/api/admin/license-requests/\(requestID)/reject", method: "POST",
+            body: try JSONSerialization.data(withJSONObject: ["note": note])
+        )
+    }
+
+    func revokeEntitlement(base: String, entitlementID: String) async throws {
+        struct Success: Decodable { let ok: Bool; let status: String }
+        let _: Success = try await send(
+            base: base, path: "/api/admin/entitlements/\(entitlementID)/revoke", method: "POST", body: nil
         )
     }
 

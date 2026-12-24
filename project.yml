@@ -18,10 +18,33 @@ targets:
         INFOPLIST_KEY_UILaunchStoryboardName: LaunchScreen
         INFOPLIST_KEY_CFBundleDisplayName: "Troll Store ( VIP PRO IPA , TIPA , TAR OR ZIP )"
         INFOPLIST_KEY_CFBundleShortVersionString: "1.6.7"
-        INFOPLIST_KEY_CFBundleVersion: "181"
+        INFOPLIST_KEY_CFBundleVersion: "182"
         MARKETING_VERSION: "1.6.7"
-        CURRENT_PROJECT_VERSION: "181"
-        INFOPLIST_KEY_NSFaceIDUsageDescription: "Face ID được dùng để mở khóa ứng dụng TrollStore VIP."
+        CURRENT_PROJECT_VERSION: "182"
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Face ID bảo vệ các chức năng cục bộ của Troll Store."\n        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) PUBLIC_EDITION"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
+  TrollStoreAdmin:
+    type: application
+    platform: iOS
+    sources:
+      - path: TrollStore
+    info:
+      path: TrollStore-Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dophuong3308.trollstore.admin
+        PRODUCT_NAME: "Troll Store Admin"
+        INFOPLIST_KEY_CFBundleDisplayName: "Troll Store Admin Edition"
+        INFOPLIST_KEY_CFBundleShortVersionString: "1.6.7"
+        INFOPLIST_KEY_CFBundleVersion: "182"
+        MARKETING_VERSION: "1.6.7"
+        CURRENT_PROJECT_VERSION: "182"
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Face ID bảo vệ trung tâm quản lý Troll Store Admin."
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ADMIN_EDITION"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
