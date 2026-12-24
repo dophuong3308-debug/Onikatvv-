@@ -820,7 +820,7 @@ private struct LibraryView: View {
             .sheet(item: $exportFile) { item in
                 DocumentExportPicker(urls: item.urls)
             }
-            .alert("Không thể lưu vào Ảnh", isPresented: Binding(
+            .alert("Thông báo", isPresented: Binding(
                 get: { shareSaveError != nil },
                 set: { if !$0 { shareSaveError = nil } }
             )) {
