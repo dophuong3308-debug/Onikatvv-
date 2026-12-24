@@ -34,16 +34,29 @@ concurrency:
 
 jobs:
   build:
-    runs-on: xcode-27
+    name: Build on macOS ${{ matrix.os_label }} / Xcode ${{ matrix.xcode_major }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os_label: "27 Golden Gate"
+            runner: xcode-27
+            xcode_major: "27"
+            publish_release: true
+          - os_label: "26"
+            runner: macos-26
+            xcode_major: "26"
+            publish_release: false
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify latest Xcode 27 toolchain
+      - name: Verify selected Xcode toolchain
         run: |
           set -euo pipefail
           xcodebuild -version
-          xcodebuild -version | grep -q '^Xcode 27\.'
+          xcodebuild -version | grep -q '^Xcode ${{ matrix.xcode_major }}\\.'
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -61,14 +74,14 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build
-          xcodebuild \
-            -project TrollStoreAllInOne.xcodeproj \
-            -scheme TrollStoreAllInOne \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build/DerivedData \
-            CODE_SIGNING_ALLOWED=NO \
+          xcodebuild \\
+            -project TrollStoreAllInOne.xcodeproj \\
+            -scheme TrollStoreAllInOne \\
+            -configuration Release \\
+            -sdk iphoneos \\
+            -destination 'generic/platform=iOS' \\
+            -derivedDataPath build/DerivedData \\
+            CODE_SIGNING_ALLOWED=NO \\
             build 2>&1 | tee build/xcodebuild.log
 
       - name: Package and validate unsigned IPA
@@ -106,7 +119,7 @@ jobs:
           unzip -t build/Troll_Store_Complete_Package.zip
 
       - name: Publish direct IPA download in GitHub Release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.publish_release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-181
@@ -119,7 +132,7 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Troll-Store-unsigned-IPA
+          name: Troll-Store-unsigned-IPA-${{ matrix.runner }}
           path: build/Troll_Store_UNSIGNED.ipa
           if-no-files-found: error
           retention-days: 30
@@ -127,7 +140,7 @@ jobs:
       - name: Upload source ZIP artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Troll-Store-source-ZIP
+          name: Troll-Store-source-ZIP-${{ matrix.runner }}
           path: build/Troll_Store_Source.zip
           if-no-files-found: error
           retention-days: 30
@@ -135,7 +148,7 @@ jobs:
       - name: Upload combined package artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Troll-Store-complete-package
+          name: Troll-Store-complete-package-${{ matrix.runner }}
           path: build/Troll_Store_Complete_Package.zip
           if-no-files-found: error
           retention-days: 30
@@ -144,7 +157,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Troll-Store-build-log
+          name: Troll-Store-build-log-${{ matrix.runner }}
           path: build/xcodebuild.log
           if-no-files-found: ignore
           retention-days: 30
