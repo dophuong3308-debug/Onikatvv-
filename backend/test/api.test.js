@@ -114,6 +114,73 @@ test("auth, admin authorization, quota metadata and health endpoints", async (t)
   });
   assert.equal(reuse.status, 409);
 
+  // Admin-managed premium permission lifecycle: request, permanent grant, revoke, timed grant.
+  const requestPermission = async () => fetch(base + "/api/vip/requests", {
+    method: "POST", headers: { authorization: `Bearer ${user.token}` }
+  });
+  const permissionRequest = await requestPermission();
+  assert.equal(permissionRequest.status, 201);
+  const pending = await permissionRequest.json();
+  const duplicateRequest = await requestPermission();
+  assert.equal(duplicateRequest.status, 409);
+
+  const nonAdminList = await fetch(base + "/api/admin/license-requests", {
+    headers: { authorization: `Bearer ${user.token}` }
+  });
+  assert.equal(nonAdminList.status, 403);
+
+  const adminRequests = await fetch(base + "/api/admin/license-requests", {
+    headers: { authorization: `Bearer ${admin.token}` }
+  });
+  assert.equal(adminRequests.status, 200);
+  assert.equal((await adminRequests.json()).requests[0].id, pending.id);
+
+  const permanentGrant = await fetch(base + `/api/admin/license-requests/${pending.id}/approve`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${admin.token}` },
+    body: JSON.stringify({ mode: "permanent" })
+  });
+  assert.equal(permanentGrant.status, 201);
+  const permanent = await permanentGrant.json();
+  assert.equal(permanent.mode, "permanent");
+  assert.equal(permanent.expiresAt, null);
+
+  const permanentStatus = await fetch(base + "/api/vip/entitlement", {
+    headers: { authorization: `Bearer ${user.token}` }
+  });
+  assert.equal((await permanentStatus.json()).active, true);
+
+  const revoke = await fetch(base + `/api/admin/entitlements/${permanent.id}/revoke`, {
+    method: "POST", headers: { authorization: `Bearer ${admin.token}` }
+  });
+  assert.equal(revoke.status, 200);
+  const revokedStatus = await fetch(base + "/api/vip/entitlement", {
+    headers: { authorization: `Bearer ${user.token}` }
+  });
+  assert.equal((await revokedStatus.json()).active, false);
+
+  const timedRequestResponse = await requestPermission();
+  assert.equal(timedRequestResponse.status, 201);
+  const timedRequest = await timedRequestResponse.json();
+  const timedGrant = await fetch(base + `/api/admin/license-requests/${timedRequest.id}/approve`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${admin.token}` },
+    body: JSON.stringify({ mode: "timed", durationDays: 30 })
+  });
+  assert.equal(timedGrant.status, 201);
+  const timed = await timedGrant.json();
+  assert.equal(timed.mode, "timed");
+  assert.ok(Date.parse(timed.expiresAt) > Date.now());
+
+  const invalidTimedRequestResponse = await requestPermission();
+  assert.equal(invalidTimedRequestResponse.status, 409);
+  const invalidTimed = await fetch(base + `/api/admin/license-requests/${timedRequest.id}/approve`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${admin.token}` },
+    body: JSON.stringify({ mode: "timed", durationDays: 0 })
+  });
+  assert.equal(invalidTimed.status, 400);
+
   const finalOverview = await fetch(base + "/api/admin/overview", {
     headers: { authorization: `Bearer ${admin.token}` }
   });
