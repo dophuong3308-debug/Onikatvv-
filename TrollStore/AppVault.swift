@@ -109,7 +109,7 @@ struct AddVaultAppSheet: View {
     @State private var websiteURL = ""
     @State private var downloadURL = ""
     @State private var isDownloading = false
-    @State private var selectedFileName?
+    @State private var selectedFileName: String?
     @State private var fileStatus: String?
     @State private var showingFileImporter = false
     @State private var importError: String?
