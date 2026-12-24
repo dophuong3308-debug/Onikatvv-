@@ -51,6 +51,22 @@ CREATE TABLE IF NOT EXISTS licenses (
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS licenses_user_idx ON licenses(user_id, expires_at);
+CREATE TABLE IF NOT EXISTS license_requests (
+ id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, reviewed_at TEXT,
+ reviewed_by TEXT REFERENCES users(id), note TEXT
+);
+CREATE INDEX IF NOT EXISTS license_requests_status_idx ON license_requests(status, created_at);
+CREATE TABLE IF NOT EXISTS entitlements (
+ id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ request_id TEXT REFERENCES license_requests(id), mode TEXT NOT NULL CHECK(mode IN ('permanent','timed')),
+ status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','revoked')),
+ granted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, expires_at TEXT,
+ revoked_at TEXT, revoked_by TEXT REFERENCES users(id),
+ CHECK((mode='permanent' AND expires_at IS NULL) OR (mode='timed' AND expires_at IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS entitlements_user_idx ON entitlements(user_id, status, expires_at);
 CREATE TABLE IF NOT EXISTS upload_reservations (
  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  reserved_bytes INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -285,6 +301,60 @@ app.post("/api/admin/licenses",auth,adminOnly,(req,res)=>{
 app.get("/api/admin/licenses",auth,adminOnly,(_req,res)=>{
  const licenses=db.prepare("SELECT l.id,l.plan,l.status,l.expires_at,l.created_at,u.email AS assigned_to FROM licenses l LEFT JOIN users u ON u.id=l.user_id ORDER BY l.created_at DESC LIMIT 200").all();
  res.json({licenses});
+});
+// Public users can request premium access. Admin approval is always server-authorized.
+app.post("/api/vip/requests",auth,rateLimit({windowMs:3600000,limit:5}),(req,res)=>{
+ const existing=db.prepare("SELECT id FROM license_requests WHERE user_id=? AND status='pending'").get(req.user.id);
+ if(existing) return res.status(409).json({error:"A permission request is already pending",requestId:existing.id});
+ const active=db.prepare("SELECT id FROM entitlements WHERE user_id=? AND status='active' AND (expires_at IS NULL OR expires_at>?)").get(req.user.id,new Date().toISOString());
+ if(active) return res.status(409).json({error:"Premium permission is already active",entitlementId:active.id});
+ const id=randomUUID();
+ db.prepare("INSERT INTO license_requests(id,user_id) VALUES(?,?)").run(id,req.user.id);
+ res.status(201).json({id,status:"pending"});
+});
+app.get("/api/vip/requests/me",auth,(req,res)=>{
+ const requests=db.prepare("SELECT id,status,created_at,reviewed_at,note FROM license_requests WHERE user_id=? ORDER BY created_at DESC LIMIT 50").all(req.user.id);
+ res.json({requests});
+});
+app.get("/api/vip/entitlement",auth,(req,res)=>{
+ const now=new Date().toISOString();
+ const entitlement=db.prepare("SELECT id,mode,status,granted_at,expires_at,revoked_at FROM entitlements WHERE user_id=? ORDER BY granted_at DESC LIMIT 1").get(req.user.id);
+ const active=entitlement && entitlement.status==="active" && (!entitlement.expires_at || entitlement.expires_at>now);
+ res.json({active:Boolean(active),entitlement:entitlement||null});
+});
+app.get("/api/admin/license-requests",auth,adminOnly,(_req,res)=>{
+ const requests=db.prepare("SELECT r.id,r.status,r.created_at,r.reviewed_at,r.note,u.id AS user_id,u.email FROM license_requests r JOIN users u ON u.id=r.user_id ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END,r.created_at DESC LIMIT 250").all();
+ res.json({requests});
+});
+app.post("/api/admin/license-requests/:id/approve",auth,adminOnly,(req,res)=>{
+ const mode=String(req.body?.mode||"");
+ const durationDays=Number(req.body?.durationDays);
+ if(mode!=="permanent" && mode!=="timed") return res.status(400).json({error:"mode must be permanent or timed"});
+ if(mode==="timed" && (!Number.isInteger(durationDays) || durationDays<1 || durationDays>36500)) return res.status(400).json({error:"durationDays must be between 1 and 36500"});
+ const request=db.prepare("SELECT * FROM license_requests WHERE id=?").get(req.params.id);
+ if(!request || request.status!=="pending") return res.status(404).json({error:"Pending request not found"});
+ const id=randomUUID();
+ const expiresAt=mode==="permanent"?null:new Date(Date.now()+durationDays*86400000).toISOString();
+ db.transaction(()=>{
+  db.prepare("UPDATE license_requests SET status='approved',reviewed_at=CURRENT_TIMESTAMP,reviewed_by=? WHERE id=?").run(req.user.id,request.id);
+  db.prepare("UPDATE entitlements SET status='revoked',revoked_at=CURRENT_TIMESTAMP,revoked_by=? WHERE user_id=? AND status='active'").run(req.user.id,request.user_id);
+  db.prepare("INSERT INTO entitlements(id,user_id,request_id,mode,expires_at) VALUES(?,?,?,?,?)").run(id,request.user_id,request.id,mode,expiresAt);
+ })();
+ res.status(201).json({id,userId:request.user_id,mode,status:"active",expiresAt});
+});
+app.post("/api/admin/license-requests/:id/reject",auth,adminOnly,(req,res)=>{
+ const result=db.prepare("UPDATE license_requests SET status='rejected',reviewed_at=CURRENT_TIMESTAMP,reviewed_by=?,note=? WHERE id=? AND status='pending'").run(req.user.id,String(req.body?.note||"").slice(0,500)||null,req.params.id);
+ if(!result.changes) return res.status(404).json({error:"Pending request not found"});
+ res.json({ok:true,status:"rejected"});
+});
+app.get("/api/admin/entitlements",auth,adminOnly,(_req,res)=>{
+ const entitlements=db.prepare("SELECT e.id,e.user_id,u.email,e.mode,e.status,e.granted_at,e.expires_at,e.revoked_at FROM entitlements e JOIN users u ON u.id=e.user_id ORDER BY e.granted_at DESC LIMIT 500").all();
+ res.json({entitlements});
+});
+app.post("/api/admin/entitlements/:id/revoke",auth,adminOnly,(req,res)=>{
+ const result=db.prepare("UPDATE entitlements SET status='revoked',revoked_at=CURRENT_TIMESTAMP,revoked_by=? WHERE id=? AND status='active'").run(req.user.id,req.params.id);
+ if(!result.changes) return res.status(404).json({error:"Active entitlement not found"});
+ res.json({ok:true,status:"revoked"});
 });
 app.post("/api/vip/activate",auth,rateLimit({windowMs:900000,limit:8}),(req,res)=>{
  const code=String(req.body?.code||"").trim();
