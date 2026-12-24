@@ -17,6 +17,7 @@ private enum StoreTab: String, CaseIterable {
     case tiktok = "TikTok"
     case browser = "Trình duyệt"
     case vault = "Kho tổng"
+    case mediaCloud = "Media Cloud"
 
     var symbol: String {
         switch self {
@@ -29,6 +30,7 @@ private enum StoreTab: String, CaseIterable {
         case .tiktok: return "play.rectangle.fill"
         case .browser: return "safari"
         case .vault: return "externaldrive.fill"
+        case .mediaCloud: return "photo.on.rectangle.angled"
         }
     }
 }
@@ -135,9 +137,12 @@ struct MainTabView: View {
                     BrowserHubView()
                         .tabItem { Label(StoreTab.browser.rawValue, systemImage: StoreTab.browser.symbol) }
                         .tag(StoreTab.browser)
-                    CloudView(title: "Kho tổng — dùng chung 9 tab")
+                    CloudView(title: "Kho tổng — dùng chung 10 tab")
                         .tabItem { Label(StoreTab.vault.rawValue, systemImage: StoreTab.vault.symbol) }
                         .tag(StoreTab.vault)
+                    MediaCloudView()
+                        .tabItem { Label(StoreTab.mediaCloud.rawValue, systemImage: StoreTab.mediaCloud.symbol) }
+                        .tag(StoreTab.mediaCloud)
                 }
                 .tint(.cyan)
                 .toolbar(.hidden, for: .tabBar)
