@@ -463,6 +463,13 @@ private struct LibraryView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section("Quản lý IPA") {
+                    NavigationLink {
+                        IPADownloadManagerView()
+                    } label: {
+                        Label("Tải IPA theo tên ứng dụng", systemImage: "arrow.down.app.fill")
+                    }
+                }
                 appVaultSection
 
                 Section("Cấu hình ký IPA") {
