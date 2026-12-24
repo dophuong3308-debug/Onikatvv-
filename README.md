@@ -1,5 +1,14 @@
 # Troll Store ( VIP PRO IPA , TIPA , TAR OR ZIP )
 
+## App icon
+
+![Troll Store app icon](https://raw.githubusercontent.com/dophuong3308-debug/Onikatvv-/main/TrollStore/AppIconSource.jpg)
+
+> Ảnh trên là biểu tượng nguồn của ứng dụng, không phải ảnh chụp màn hình giao diện đang chạy.
+
+**Latest public iOS release:** [Build 167 – unsigned IPA](https://github.com/dophuong3308-debug/Onikatvv-/releases/tag/build-167)
+
+
 SwiftUI iOS 16+ app generated with XcodeGen. Six tabs: Thư viện, BETA, VIP Admin, Cloud, Project, and iOS 28 Ảo.
 
 ## Implemented in the source
