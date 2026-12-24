@@ -836,8 +836,15 @@ private struct LibraryView: View {
                 Text(shareSaveError ?? "Đã xảy ra lỗi.")
             }
             .sheet(isPresented: $showingAddVaultApp) {
-                AddVaultAppSheet { name, bundleID, launchURL, appStoreURL in
-                    appVault.add(name: name, bundleIdentifier: bundleID, launchURL: launchURL, appStoreURL: appStoreURL)
+                AddVaultAppSheet { name, bundleID, launchURL, appStoreURL, websiteURL, sourceFileName in
+                    appVault.add(
+                        name: name,
+                        bundleIdentifier: bundleID,
+                        launchURL: launchURL,
+                        appStoreURL: appStoreURL,
+                        websiteURL: websiteURL,
+                        sourceFileName: sourceFileName
+                    )
                 }
             }
             .sheet(item: $selectedVaultApp) { app in
