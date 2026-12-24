@@ -1,29 +1,28 @@
-# Google sign-in for the shared Troll Store Cloud
+# Google sign-in and Cloud integration status
 
-The iOS app's Cloud tab uses Google as its only end-user sign-in provider. VIP and BETA share the same Cloud service and Google-backed account; there is no separate Cloud username/password registration flow in the app.
+## Current repository state
 
-## Google Cloud configuration
+The current iOS **Cloud** tab in `TrollStore/MainTabView.swift` is a local on-device file store. It imports and lists files in the app's local documents area; it does not currently call the remote Cloud API or require Google sign-in.
+
+The repository contains:
+- A backend API with Google ID-token verification at `POST /api/auth/google`.
+- A preparatory iOS OAuth implementation in `TrollStore/CloudGoogleSignIn.swift`.
+- A separate Google OAuth flow for YouTube Analytics in `TrollStore/MediaAndYouTube.swift`.
+
+The Cloud sign-in class is not yet wired into the Cloud tab. The Google client ID and URL scheme are placeholders. Therefore, Google sign-in and remote Cloud storage must **not** be described as active in the current IPA.
+
+## Required setup before enabling remote Cloud
 
 1. Create an OAuth client ID of type **iOS** for bundle ID `com.dophuong3308.trollstore.vip`.
-2. Replace `REPLACE_WITH_GOOGLE_IOS_CLIENT_ID.apps.googleusercontent.com` in `TrollStore/CloudGoogleSignIn.swift` with that client ID.
-3. In `TrollStore-Info.plist`, replace the placeholder URL scheme with the reversed client ID:
-   `com.googleusercontent.apps.CLIENT_ID_PREFIX`.
-   The prefix is the client ID with `.apps.googleusercontent.com` removed.
-4. On the deployed API server, set `GOOGLE_CLIENT_IDS` to the exact iOS client ID. The backend verifies the ID token's signature, issuer, audience and verified email before issuing its own API session.
-5. Rebuild the iOS app and deploy the API over HTTPS.
+2. Replace the placeholder iOS client ID in `TrollStore/CloudGoogleSignIn.swift` and `TrollStore/MediaAndYouTube.swift`.
+3. Replace the placeholder URL scheme in `TrollStore-Info.plist` with `com.googleusercontent.apps.CLIENT_ID_PREFIX`, where the prefix is the client ID without `.apps.googleusercontent.com`.
+4. Set `GOOGLE_CLIENT_IDS` on the API server to the exact accepted client ID.
+5. Configure the app's HTTPS API base URL and deploy the API with a real domain, persistent database, and private S3-compatible bucket.
+6. Wire `CloudGoogleSignIn.signIn()` to the Cloud UI, exchange the returned ID token using `RemoteAPI.signInWithProvider(base:provider:idToken:)`, and replace local-only Cloud actions with authenticated API operations.
+7. Build and test sign-in, upload, list, download, restore, and delete on a real device before announcing remote Cloud as available.
 
-The Cloud tab also requires the actual HTTPS API base URL. The project repository does not itself provision a server, domain, Google OAuth client, or S3 bucket.
+Do not put OAuth client secrets, JWT secrets, S3 credentials, or administrator passwords in the iOS app or repository.
 
-## User experience and account boundaries
+## Capacity and privacy
 
-- BETA is free forever and works without login or activation.
-- The Cloud tab offers **Continue with Google** only. Google handles the account chooser, password entry and any two-step verification.
-- VIP and BETA use the same Cloud account when Cloud features are accessed.
-- VIP Admin remains a separate privileged area and must retain server-side administrator authentication. Do not make administrator operations available to anonymous users.
-- The backend may retain legacy email/password endpoints for administrator or compatibility use, but the normal Cloud UI does not expose them.
-
-## Storage and privacy
-
-Google authentication identifies the user; it does not provide the Cloud storage itself. Files remain in the separately deployed private S3-compatible bucket, and the API enforces the configured per-account quota. The example 100 GiB quota is not a promise of free or provisioned capacity. Provider charges, actual capacity, uptime and backups depend on the deployed infrastructure.
-
-The app receives a short-lived API bearer token after the backend validates the Google ID token. Google passwords are entered only on Google's authentication page and are never collected by the app.
+Google authentication identifies the account; it does not provide storage. The configured quota is only an application-side limit. Actual storage capacity, uptime, backups, and costs depend on infrastructure that must be separately provisioned. The displayed local quota in the current Cloud tab is not remote storage.
