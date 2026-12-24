@@ -1,5 +1,5 @@
 import SwiftUI
-import UniformTypeIdentifiers
+import UIKit
 
 /// Download IPA/TIPA from a user-provided direct HTTPS URL and save under the app name.
 struct IPADownloadManagerView: View {
@@ -29,8 +29,13 @@ struct IPADownloadManagerView: View {
             }
             Section("Tệp đã tải về") {
                 if files.isEmpty {
-                    ContentUnavailableView("Chưa có tệp tải về", systemImage: "arrow.down.doc",
-                        description: Text("Tệp tải thành công sẽ xuất hiện tại đây với tên ứng dụng."))
+                    VStack(spacing: 8) {
+                        Image(systemName: "arrow.down.doc").font(.largeTitle).foregroundStyle(.secondary)
+                        Text("Chưa có tệp tải về").font(.headline)
+                        Text("Tệp tải thành công sẽ xuất hiện tại đây với tên ứng dụng.")
+                            .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 24)
                 } else {
                     ForEach(files, id: \.absoluteString) { file in
                         HStack {
