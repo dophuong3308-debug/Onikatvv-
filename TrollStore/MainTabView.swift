@@ -458,6 +458,13 @@ private struct LibraryView: View {
                             }
                             .contentShape(Rectangle())
                             .onTapGesture { selectedVaultApp = app }
+                            .contextMenu {
+                                Button(role: .destructive) {
+                                    appVault.remove(app.id)
+                                } label: {
+                                    Label("Xóa mục và tệp đã nhập khỏi Thư viện", systemImage: "trash")
+                                }
+                            }
     }
 
     var body: some View {
