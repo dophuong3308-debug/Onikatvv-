@@ -55,8 +55,9 @@ jobs:
       - name: Verify selected Xcode toolchain
         run: |
           set -euo pipefail
-          xcodebuild -version
-          xcodebuild -version | grep -q '^Xcode ${{ matrix.xcode_major }}\.'
+          xcodebuild -version > "$RUNNER_TEMP/xcode-version.txt"
+          cat "$RUNNER_TEMP/xcode-version.txt"
+          grep -q '^Xcode ${{ matrix.xcode_major }}\.' "$RUNNER_TEMP/xcode-version.txt"
 
       - name: Install XcodeGen
         run: brew install xcodegen
