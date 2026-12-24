@@ -121,6 +121,13 @@ final class VideoPlaybackModel: ObservableObject {
 
             let item = AVPlayerItem(asset: asset)
             player.replaceCurrentItem(with: item)
+            player.volume = Float(volume)
+            do {
+                try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [])
+                try AVAudioSession.sharedInstance().setActive(true)
+            } catch {
+                // Continue video playback; iOS may still provide audio using the current session.
+            }
             didPrepare = true
             playbackError = nil
             player.play()
