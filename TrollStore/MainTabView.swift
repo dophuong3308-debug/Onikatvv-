@@ -16,6 +16,7 @@ private enum StoreTab: String, CaseIterable {
     case virtual = "iOS 28 Ảo"
     case tiktok = "TikTok"
     case browser = "Trình duyệt"
+    case vault = "Kho tổng"
 
     var symbol: String {
         switch self {
@@ -27,6 +28,7 @@ private enum StoreTab: String, CaseIterable {
         case .virtual: return "iphone.gen3"
         case .tiktok: return "play.rectangle.fill"
         case .browser: return "safari"
+        case .vault: return "externaldrive.fill"
         }
     }
 }
@@ -133,6 +135,9 @@ struct MainTabView: View {
                     BrowserHubView()
                         .tabItem { Label(StoreTab.browser.rawValue, systemImage: StoreTab.browser.symbol) }
                         .tag(StoreTab.browser)
+                    CloudView(title: "Kho tổng — dùng chung 9 tab")
+                        .tabItem { Label(StoreTab.vault.rawValue, systemImage: StoreTab.vault.symbol) }
+                        .tag(StoreTab.vault)
                 }
                 .tint(.cyan)
                 .toolbar(.hidden, for: .tabBar)
@@ -552,21 +557,43 @@ private struct LibraryView: View {
                             }
                         }
                         if isSelectingMediaForPhotos {
-                            HStack(spacing: 10) {
-                                Button {
-                                    saveMediaToPhotos(Array(selectedMediaForPhotos))
-                                } label: {
-                                    Label("Lưu vào Ảnh iPhone", systemImage: "photo.badge.arrow.down")
-                                        .frame(maxWidth: .infinity)
+                            VStack(spacing: 8) {
+                                HStack(spacing: 8) {
+                                    Button {
+                                        shareFile = ShareableFile(urls: Array(selectedMediaForPhotos))
+                                    } label: {
+                                        Label("Chia sẻ", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .disabled(selectedMediaForPhotos.isEmpty)
+                                    Button {
+                                        exportFile = ExportableFile(urls: Array(selectedMediaForPhotos))
+                                    } label: {
+                                        Label("Lưu vào Tệp", systemImage: "folder.badge.plus").frame(maxWidth: .infinity)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .disabled(selectedMediaForPhotos.isEmpty)
                                 }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(selectedMediaForPhotos.isEmpty)
-
+                                HStack(spacing: 8) {
+                                    Button {
+                                        saveMediaToPhotos(Array(selectedMediaForPhotos))
+                                    } label: {
+                                        Label("Lưu vào Ảnh", systemImage: "photo.badge.arrow.down").frame(maxWidth: .infinity)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .disabled(selectedMediaForPhotos.isEmpty)
+                                    Button {
+                                        shareSaveError = "Các tệp đã được lưu trong thư mục dữ liệu dùng chung TrollStoreLibrary; tab Kho tổng đọc cùng kho này nên không cần sao chép thêm."
+                                    } label: {
+                                        Label("Kho ảo", systemImage: "externaldrive.fill").frame(maxWidth: .infinity)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .disabled(selectedMediaForPhotos.isEmpty)
+                                }
                                 Button(role: .destructive) {
                                     deleteSelectedMedia()
                                 } label: {
-                                    Label("Xóa đã chọn", systemImage: "trash")
-                                        .frame(maxWidth: .infinity)
+                                    Label("Xóa đã chọn", systemImage: "trash").frame(maxWidth: .infinity)
                                 }
                                 .buttonStyle(.bordered)
                                 .disabled(selectedMediaForPhotos.isEmpty)
@@ -788,10 +815,10 @@ private struct LibraryView: View {
             }
             .navigationTitle("Thư viện")
             .sheet(item: $shareFile) { item in
-                ActivityShareSheet(items: [item.url])
+                ActivityShareSheet(items: item.urls)
             }
             .sheet(item: $exportFile) { item in
-                DocumentExportPicker(url: item.url)
+                DocumentExportPicker(urls: item.urls)
             }
             .alert("Không thể lưu vào Ảnh", isPresented: Binding(
                 get: { shareSaveError != nil },
@@ -1090,6 +1117,8 @@ private struct AdminView: View {
 }
 
 private struct CloudView: View {
+    let title: String
+    init(title: String = "Kho lưu trữ") { self.title = title }
     @StateObject private var localStore = FileStore()
     @State private var showingImporter = false
     @State private var status = "Kho lưu trữ cục bộ sẵn sàng — không cần đăng nhập."
@@ -1128,7 +1157,7 @@ private struct CloudView: View {
                         }
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        Text("\(ByteCountFormatter.string(fromByteCount: usedBytes, countStyle: .file)) / 99.999 GB (dung lượng ảo)")
+                        Text("\(String(format: "%.3f", Double(usedBytes) / 1_000_000_000)) / 99,999 GB")
                             .font(.caption.bold())
                             .foregroundStyle(.cyan)
                         Text("\(localStore.files.count) tệp đang lưu trên iPhone.")
@@ -1179,12 +1208,12 @@ private struct CloudView: View {
                     Text(status)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    Text("99.999 GB là chỉ số dung lượng ảo để hiển thị trong giao diện, không phải bộ nhớ vật lý hoặc dung lượng Cloud thật. Tệp vẫn chiếm dung lượng thật trên iPhone; ứng dụng không đặt giới hạn thời lượng video cố định, nhưng thời lượng lưu thực tế phụ thuộc dung lượng trống và khả năng của iOS.")
+                    Text("99,999 GB là giới hạn hiển thị ảo miễn phí, không phải bộ nhớ vật lý hay Cloud trực tuyến. Mức đã dùng được tính theo kích thước thật của các tệp trong thư mục dữ liệu ứng dụng và ban đầu là 0 GB. Video không bị giới hạn thời lượng do ứng dụng đặt ra; thời lượng thực tế vẫn phụ thuộc dung lượng trống, định dạng và giới hạn của iOS.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Kho lưu trữ")
+            .navigationTitle(title)
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls):
@@ -1630,21 +1659,25 @@ private struct EmbeddedBrowser: UIViewRepresentable {
 
 private struct ShareableFile: Identifiable {
     let id = UUID()
-    let url: URL
+    let urls: [URL]
+    init(url: URL) { self.urls = [url] }
+    init(urls: [URL]) { self.urls = urls }
 }
 
 // UIKit activity controller avoids URL ShareLink's blank presentation for local documents.
 
 private struct ExportableFile: Identifiable {
     let id = UUID()
-    let url: URL
+    let urls: [URL]
+    init(url: URL) { self.urls = [url] }
+    init(urls: [URL]) { self.urls = urls }
 }
 
 private struct DocumentExportPicker: UIViewControllerRepresentable {
-    let url: URL
+    let urls: [URL]
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+        UIDocumentPickerViewController(forExporting: urls, asCopy: true)
     }
 
     func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
