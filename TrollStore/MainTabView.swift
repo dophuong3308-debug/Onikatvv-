@@ -32,7 +32,6 @@ private enum StoreTab: String, CaseIterable {
         case .vault: return "externaldrive.fill"
         case .mediaCloud: return "photo.on.rectangle.angled"
         }
-    }
 }
 
 private extension Notification.Name {
