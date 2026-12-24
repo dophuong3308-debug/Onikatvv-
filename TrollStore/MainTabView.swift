@@ -1764,20 +1764,31 @@ private extension LibraryView {
 
     func saveMediaToPhotos(_ urls: [URL]) {
         let mediaURLs = urls.filter { isPhotoFile($0) || isVideoFile($0) }
-        guard !mediaURLs.isEmpty else { return }
-        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+        guard !mediaURLs.isEmpty else {
+            shareSaveError = "Không tìm thấy tệp ảnh hoặc video hợp lệ để lưu."
+            return
+        }
+
+        guard mediaURLs.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else {
+            shareSaveError = "Một hoặc nhiều tệp không còn tồn tại trong thư viện. Hãy làm mới thư viện rồi thử lại."
+            return
+        }
+
+        let saveAuthorized: (PHAuthorizationStatus) -> Void = { status in
             guard status == .authorized else {
                 DispatchQueue.main.async {
-                    shareSaveError = "Troll Store VIP chưa được cấp quyền lưu ảnh/video vào ứng dụng Ảnh. Hãy mở Cài đặt > Quyền riêng tư & Bảo mật > Ảnh và cấp quyền cho Troll Store VIP."
+                    shareSaveError = "Troll Store VIP chưa được cấp quyền thêm ảnh vào Apple Photos. Mở Cài đặt > Quyền riêng tư & Bảo mật > Ảnh và cho phép Troll Store VIP."
                 }
                 return
             }
+
             PHPhotoLibrary.shared().performChanges {
                 for url in mediaURLs {
+                    let request = PHAssetCreationRequest.forAsset()
                     if isVideoFile(url) {
-                        PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+                        request.addResource(with: .video, fileURL: url, options: nil)
                     } else {
-                        PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
+                        request.addResource(with: .photo, fileURL: url, options: nil)
                     }
                 }
             } completionHandler: { success, error in
@@ -1785,12 +1796,18 @@ private extension LibraryView {
                     if success {
                         selectedMediaForPhotos.removeAll()
                         isSelectingMediaForPhotos = false
-                        shareSaveError = nil
+                        shareSaveError = "Đã lưu thành công \(mediaURLs.count) mục vào ứng dụng Ảnh."
                     } else {
-                        shareSaveError = error?.localizedDescription ?? "Không thể lưu các mục đã chọn vào Ảnh iPhone. Hãy kiểm tra quyền truy cập và dung lượng thiết bị."
+                        shareSaveError = error?.localizedDescription ?? "Apple Photos không thể nhập tệp này. Hãy kiểm tra định dạng ảnh/video và dung lượng thiết bị."
                     }
                 }
             }
         }
-    }
-}
+
+        let currentStatus = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+        if currentStatus == .notDetermined {
+            PHPhotoLibrary.requestAuthorization(for: .addOnly, handler: saveAuthorized)
+        } else {
+            saveAuthorized(currentStatus)
+        }
+    }}
