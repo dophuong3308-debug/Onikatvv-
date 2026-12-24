@@ -65,14 +65,11 @@ struct StartupAgreementFlow<Content: View>: View {
                 .ignoresSafeArea()
             VStack(spacing: 24) {
                 Spacer()
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: 112, weight: .regular))
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(.cyan, .white.opacity(0.16))
-                    .shadow(color: .cyan.opacity(0.8), radius: mascotPulse ? 32 : 12)
-                    .scaleEffect(mascotPulse ? 1.08 : 0.94)
-                    .rotationEffect(.degrees(mascotPulse ? 5 : -5))
-                    .animation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true), value: mascotPulse)
+                IntroMascot(isAnimating: mascotPulse)
+                    .frame(width: 190, height: 190)
+                    .shadow(color: .cyan.opacity(0.65), radius: mascotPulse ? 30 : 12)
+                    .scaleEffect(mascotPulse ? 1.035 : 0.97)
+                    .animation(.spring(response: 1.0, dampingFraction: 0.58).repeatForever(autoreverses: true), value: mascotPulse)
                 VStack(spacing: 8) {
                     HStack(spacing: 7) {
                         Text("Troll Store").foregroundStyle(.white)
@@ -106,7 +103,7 @@ struct StartupAgreementFlow<Content: View>: View {
         .onAppear {
             mascotPulse = true
             if !speech.isSpeaking {
-                speak("Xin chào! Chào mừng bạn đến với Troll Store VIP. Ứng dụng hỗ trợ quản lý thư viện, tệp IPA và các công cụ dành cho thiết bị iOS.")
+                speak("Xin chào! Mình là trợ lý Troll Store VIP. Bạn có thể quản lý thư viện ứng dụng và các tệp IPA, TIPA, ZIP tại một nơi; xem thông tin ứng dụng, kiểm tra và chỉnh sửa metadata của tệp tương thích; quản lý chứng chỉ và hồ sơ cấp phép để hỗ trợ quy trình ký khi thiết bị, chứng chỉ và phiên bản iOS đáp ứng yêu cầu. Các khu vực Cloud và Dự án gom công cụ liên quan vào một giao diện. Bạn có thể chọn tệp, xem chi tiết và kiểm tra trước khi thao tác. Hãy chỉ sử dụng tệp bạn có quyền và sao lưu dữ liệu quan trọng. Sau phần giới thiệu, vui lòng đọc Thỏa thuận dịch vụ và quyền riêng tư.")
             }
         }
     }
@@ -227,7 +224,36 @@ struct StartupAgreementFlow<Content: View>: View {
     private func speak(_ text: String) {
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: "vi-VN")
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        utterance.rate = 0.48
+        utterance.pitchMultiplier = 1.02
         speech.speak(utterance)
+    }
+}
+
+private struct IntroMascot: View {
+    let isAnimating: Bool
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Color.cyan.opacity(0.10)).frame(width: 178, height: 178)
+            RoundedRectangle(cornerRadius: 42, style: .continuous)
+                .fill(LinearGradient(colors: [Color.cyan, Color.blue, Color.purple], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: 126, height: 116)
+                .overlay(RoundedRectangle(cornerRadius: 42, style: .continuous).stroke(Color.white.opacity(0.7), lineWidth: 2))
+                .overlay(VStack(spacing: 15) {
+                    HStack(spacing: 24) {
+                        Capsule().fill(Color.white).frame(width: 13, height: 20)
+                        Capsule().fill(Color.white).frame(width: 13, height: 20)
+                    }
+                    Capsule().fill(Color.white.opacity(0.85)).frame(width: 34, height: 5)
+                })
+                .offset(y: 10)
+            Capsule().fill(Color.cyan).frame(width: 5, height: 22).offset(y: -65)
+            Circle().fill(Color.white).frame(width: 13, height: 13).offset(y: -78)
+            Capsule().fill(Color.cyan.opacity(0.9)).frame(width: 22, height: 42).rotationEffect(.degrees(-18)).offset(x: -76, y: 20)
+            Capsule().fill(Color.cyan.opacity(0.9)).frame(width: 22, height: 42).rotationEffect(.degrees(18)).offset(x: 76, y: 20)
+            Capsule().fill(Color.blue).frame(width: 62, height: 16).offset(y: 78)
+        }
+        .rotationEffect(.degrees(isAnimating ? 2 : -2))
     }
 }
