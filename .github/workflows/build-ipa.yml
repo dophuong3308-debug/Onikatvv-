@@ -1,15 +1,10 @@
 name: Build TrollStore VIP IPA
 # Trigger a fresh macOS Xcode build
 
+# Legacy manual-only workflow. Automatic VIP + IPA builds are handled by
+# ios-unsigned-ipa.yml to avoid duplicate/cancelled builds.
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
-    paths:
-      - 'TrollStore/**'
-      - 'project.yml'
-      - 'TrollStore-Info.plist'
-      - '.github/workflows/build-ipa.yml'
 
 permissions:
   contents: read
