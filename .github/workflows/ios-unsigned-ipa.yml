@@ -126,6 +126,12 @@ jobs:
           tag_name: build-181
           name: Troll Store build 181
           make_latest: true
+          body: |
+            ![Troll Store app icon](https://raw.githubusercontent.com/dophuong3308-debug/Onikatvv-/main/TrollStore/AppIconSource.jpg)
+
+            **Troll Store — unsigned iOS IPA**
+
+            Download the IPA from the assets below. Import it into ESign or another signing app and sign it with your own valid certificate and provisioning profile before installation.
           files: build/Troll_Store_UNSIGNED.ipa
           fail_on_unmatched_files: true
           overwrite_files: true
