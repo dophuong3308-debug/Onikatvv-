@@ -10,6 +10,7 @@ on:
       - "README.md"
       - ".gitignore"
       - ".github/workflows/ios-unsigned-ipa.yml"
+      - ".github/workflows/build-ipa.yml"
       - ".github/workflows/ios-signed-ipa.yml"
   push:
     branches: [main]
