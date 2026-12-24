@@ -77,7 +77,7 @@ jobs:
 
       - name: Select Xcode and generate project
         run: |
-          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
           xcodebuild -version
           brew install xcodegen
           xcodegen generate
