@@ -85,6 +85,18 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build 2>&1 | tee build/xcodebuild.log
 
+      - name: Build unsigned Admin Edition
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project TrollStoreAllInOne.xcodeproj \
+            -scheme TrollStoreAdmin \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/AdminDerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee build/admin-xcodebuild.log
       - name: Package and validate unsigned IPA
         run: |
           set -euo pipefail
@@ -95,6 +107,13 @@ jobs:
           /usr/bin/ditto -c -k --sequesterRsrc --keepParent build/ipa/Payload build/Troll_Store_UNSIGNED.ipa
           unzip -t build/Troll_Store_UNSIGNED.ipa
           unzip -l build/Troll_Store_UNSIGNED.ipa | grep -q 'Payload/Troll Store.app/Info.plist'
+          ADMIN_APP_PATH="build/AdminDerivedData/Build/Products/Release-iphoneos/Troll Store Admin.app"
+          test -d "$ADMIN_APP_PATH"
+          mkdir -p build/admin-ipa/Payload
+          cp -R "$ADMIN_APP_PATH" build/admin-ipa/Payload/
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent build/admin-ipa/Payload build/Troll_Store_ADMIN_UNSIGNED.ipa
+          unzip -t build/Troll_Store_ADMIN_UNSIGNED.ipa
+          unzip -l build/Troll_Store_ADMIN_UNSIGNED.ipa | grep -q 'Payload/Troll Store Admin.app/Info.plist'
 
       - name: Package complete source ZIP
         run: |
@@ -123,10 +142,12 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.publish_release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-181
-          name: Troll Store build 181
+          tag_name: build-182
+          name: Troll Store build 182
           make_latest: true
-          files: build/Troll_Store_UNSIGNED.ipa
+          files: |
+            build/Troll_Store_UNSIGNED.ipa
+            build/Troll_Store_ADMIN_UNSIGNED.ipa
           fail_on_unmatched_files: true
           overwrite_files: true
 
@@ -138,6 +159,13 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Upload Admin Edition IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Troll-Store-Admin-unsigned-IPA-${{ matrix.runner }}
+          path: build/Troll_Store_ADMIN_UNSIGNED.ipa
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload source ZIP artifact
         uses: actions/upload-artifact@v4
         with:
