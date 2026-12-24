@@ -106,7 +106,7 @@ struct StartupAgreementFlow<Content: View>: View {
             mascotPulse = true
             startMusic()
             if !speech.isSpeaking {
-                speak("Xin chào! Mình là trợ lý Troll Store VIP. Bạn có thể quản lý thư viện ứng dụng và các tệp IPA, TIPA, ZIP tại một nơi; xem thông tin ứng dụng, kiểm tra và chỉnh sửa metadata của tệp tương thích; quản lý chứng chỉ và hồ sơ cấp phép để hỗ trợ quy trình ký khi thiết bị, chứng chỉ và phiên bản iOS đáp ứng yêu cầu. Các khu vực Cloud và Dự án gom công cụ liên quan vào một giao diện. Bạn có thể chọn tệp, xem chi tiết và kiểm tra trước khi thao tác. Hãy chỉ sử dụng tệp bạn có quyền và sao lưu dữ liệu quan trọng. Sau phần giới thiệu, vui lòng đọc Thỏa thuận dịch vụ và quyền riêng tư.")
+                speakIntroduction()
             }
         }
     }
@@ -226,6 +226,25 @@ struct StartupAgreementFlow<Content: View>: View {
         phase = .app
     }
 
+    private func speakIntroduction() {
+        let lines = [
+            "Xin chào! Mình là trợ lý của Troll Store VIP. Chào mừng bạn đến với không gian quản lý ứng dụng iOS.",
+            "Trong Thư viện, bạn có thể tập trung các tệp IPA, TIPA, ZIP và những định dạng được ứng dụng hỗ trợ. Bạn có thể chọn tệp, xem thông tin và sắp xếp nội dung thuận tiện hơn.",
+            "Với tệp tương thích, phần thông tin ứng dụng giúp bạn kiểm tra tên, phiên bản và mã định danh. Công cụ metadata hỗ trợ chỉnh sửa một số thông tin trước khi đóng gói lại. Hãy kiểm tra kỹ trước khi lưu thay đổi.",
+            "Khu vực chứng chỉ giúp bạn quản lý tệp chứng chỉ và hồ sơ cấp phép. Việc ký và cài đặt chỉ khả dụng khi chứng chỉ, hồ sơ, thiết bị và phiên bản iOS tương thích. Không phải IPA nào cũng có thể cài đặt.",
+            "Khu vực Cloud và Dự án đưa các công cụ liên quan vào cùng một giao diện. Những chức năng cần máy chủ hoặc Internet phụ thuộc vào tình trạng dịch vụ thực tế; hãy xem thông báo trạng thái trong ứng dụng.",
+            "Troll Store VIP hướng tới thao tác rõ ràng: chọn tệp, xem chi tiết, kiểm tra thông tin rồi mới thực hiện. Bạn nên sao lưu dữ liệu quan trọng và chỉ sử dụng phần mềm mà bạn có quyền.",
+            "Cảm ơn bạn đã xem phần giới thiệu. Tiếp theo, hãy đọc kỹ Thỏa thuận dịch vụ và quyền riêng tư. Chỉ nhấn Đồng ý và tiếp tục nếu bạn chấp thuận các điều khoản."
+        ]
+        for (index, line) in lines.enumerated() {
+            let utterance = AVSpeechUtterance(string: line)
+            utterance.voice = AVSpeechSynthesisVoice(language: "vi-VN") ?? AVSpeechSynthesisVoice(language: "en-US")
+            utterance.rate = 0.47
+            utterance.pitchMultiplier = 1.04
+            utterance.postUtteranceDelay = index == lines.count - 1 ? 0.4 : 0.7
+            speech.speak(utterance)
+        }
+    }
     private func startMusic() {
         guard introMusic == nil else { return }
         let player = IntroMusicPlayer()
