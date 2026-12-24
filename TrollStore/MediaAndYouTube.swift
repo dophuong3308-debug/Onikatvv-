@@ -44,6 +44,12 @@ final class VideoPlaybackModel: ObservableObject {
     @Published private(set) var duration: Double = 0
     @Published private(set) var isPlaying = false
     @Published private(set) var isMuted = false
+    @Published var volume: Double = 1.0 {
+        didSet { player.volume = Float(min(max(volume, 0), 1)) }
+    }
+    @Published private(set) var sourceResolution = "Đang đọc…"
+    @Published private(set) var sourceFrameRate = "Đang đọc…"
+    @Published private(set) var hasAudioTrack = false
     @Published private(set) var isLoading = true
     @Published private(set) var playbackError: String?
 
@@ -101,10 +107,17 @@ final class VideoPlaybackModel: ObservableObject {
                 return
             }
             let tracks = try await asset.load(.tracks)
-            guard tracks.contains(where: { $0.mediaType == .video }) else {
+            guard let videoTrack = tracks.first(where: { $0.mediaType == .video }) else {
                 playbackError = "Tệp đã chọn không chứa luồng hình ảnh video hợp lệ."
                 return
             }
+            hasAudioTrack = tracks.contains(where: { $0.mediaType == .audio })
+            let naturalSize = try await videoTrack.load(.naturalSize)
+            let width = Int(abs(naturalSize.width).rounded())
+            let height = Int(abs(naturalSize.height).rounded())
+            sourceResolution = width > 0 && height > 0 ? "\(width) × \(height)" : "Không xác định"
+            let nominalFPS = try await videoTrack.load(.nominalFrameRate)
+            sourceFrameRate = nominalFPS > 0 ? String(format: "%.2f FPS", nominalFPS) : "Không xác định"
 
             let item = AVPlayerItem(asset: asset)
             player.replaceCurrentItem(with: item)
@@ -150,8 +163,20 @@ final class VideoPlaybackModel: ObservableObject {
         seek(to: currentTime + seconds)
     }
 
+    func setVolume(_ value: Double) {
+        volume = min(max(value, 0), 1)
+        player.volume = Float(volume)
+        isMuted = volume == 0
+        player.isMuted = isMuted
+    }
+
     func toggleMute() {
-        isMuted.toggle()
+        if isMuted {
+            isMuted = false
+            if volume == 0 { volume = 0.7 }
+        } else {
+            isMuted = true
+        }
         player.isMuted = isMuted
     }
 
@@ -254,6 +279,36 @@ struct VideoPlaybackSheet: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.vertical, 4)
+
+                    VStack(spacing: 8) {
+                        HStack {
+                            Image(systemName: playback.isMuted || playback.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                .foregroundStyle(.secondary)
+                            Slider(value: $playback.volume, in: 0...1)
+                                .tint(.cyan)
+                                .disabled(!playback.hasAudioTrack)
+                            Text("\(Int(playback.volume * 100))%")
+                                .font(.caption.monospacedDigit())
+                                .frame(width: 42, alignment: .trailing)
+                        }
+                        .accessibilityElement(children: .contain)
+                        HStack(spacing: 12) {
+                            Label("Hình ảnh: \(playback.sourceResolution)", systemImage: "rectangle.expand.vertical")
+                            Spacer(minLength: 4)
+                            Label(playback.sourceFrameRate, systemImage: "film")
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        if !playback.hasAudioTrack && !playback.isLoading {
+                            Text("Tệp này không có luồng âm thanh.")
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        }
+                        Text("Độ phân giải và FPS hiển thị theo tệp gốc. Với video lưu cục bộ, trình phát không thể tự tạo tùy chọn chất lượng/FPS khác nếu tệp không có bản tương ứng.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 12)
