@@ -131,9 +131,10 @@ struct IPADownloadManagerView: View {
 
     private func reload() {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey]))
-            ?.filter { ["ipa", "tipa"].contains($0.pathExtension.lowercased()) }
-            .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending } ?? []
+        let directoryContents = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        files = directoryContents
+            .filter { ["ipa", "tipa"].contains($0.pathExtension.lowercased()) }
+            .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
     }
 
     private func delete(_ offsets: IndexSet) {
