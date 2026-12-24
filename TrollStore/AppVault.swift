@@ -1,5 +1,7 @@
 import SwiftUI
 import UIKit
+import WebKit
+import UniformTypeIdentifiers
 
 struct AppVaultItem: Identifiable, Codable, Equatable {
     var id: UUID
@@ -9,8 +11,10 @@ struct AppVaultItem: Identifiable, Codable, Equatable {
     var symbol: String
     var userData: String
     var appStoreURL: String?
+    var websiteURL: String?
+    var sourceFileName: String?
 
-    init(id: UUID = UUID(), name: String, bundleIdentifier: String = "", launchURL: String = "", symbol: String = "app.fill", userData: String = "", appStoreURL: String? = nil) {
+    init(id: UUID = UUID(), name: String, bundleIdentifier: String = "", launchURL: String = "", symbol: String = "app.fill", userData: String = "", appStoreURL: String? = nil, websiteURL: String? = nil, sourceFileName: String? = nil) {
         self.id = id
         self.name = name
         self.bundleIdentifier = bundleIdentifier
@@ -18,6 +22,8 @@ struct AppVaultItem: Identifiable, Codable, Equatable {
         self.symbol = symbol
         self.userData = userData
         self.appStoreURL = appStoreURL
+        self.websiteURL = websiteURL
+        self.sourceFileName = sourceFileName
     }
 }
 
@@ -25,10 +31,17 @@ struct AppVaultItem: Identifiable, Codable, Equatable {
 final class AppVaultStore: ObservableObject {
     @Published private(set) var items: [AppVaultItem] = []
     private let fileManager = FileManager.default
+
     private var storageURL: URL? {
         guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
         return documents.appendingPathComponent("TrollStoreLibrary", isDirectory: true)
             .appendingPathComponent("AppVault.json", isDirectory: false)
+    }
+
+    var importedFilesDirectory: URL? {
+        guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
+        return documents.appendingPathComponent("TrollStoreLibrary", isDirectory: true)
+            .appendingPathComponent("AppVaultFiles", isDirectory: true)
     }
 
     init() { load() }
@@ -43,13 +56,17 @@ final class AppVaultStore: ObservableObject {
         items = decoded
     }
 
-    func add(name: String, bundleIdentifier: String, launchURL: String, appStoreURL: String = "") {
+    func add(name: String, bundleIdentifier: String, launchURL: String, appStoreURL: String = "", websiteURL: String = "", sourceFileName: String? = nil) {
         let cleanedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanedName.isEmpty else { return }
-        items.append(AppVaultItem(name: cleanedName,
-                                  bundleIdentifier: bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines),
-                                  launchURL: launchURL.trimmingCharacters(in: .whitespacesAndNewlines),
-                                  appStoreURL: appStoreURL.trimmingCharacters(in: .whitespacesAndNewlines)))
+        items.append(AppVaultItem(
+            name: cleanedName,
+            bundleIdentifier: bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines),
+            launchURL: launchURL.trimmingCharacters(in: .whitespacesAndNewlines),
+            appStoreURL: appStoreURL.trimmingCharacters(in: .whitespacesAndNewlines),
+            websiteURL: websiteURL.trimmingCharacters(in: .whitespacesAndNewlines),
+            sourceFileName: sourceFileName
+        ))
         save()
     }
 
@@ -60,6 +77,11 @@ final class AppVaultStore: ObservableObject {
     }
 
     func remove(_ id: UUID) {
+        if let item = items.first(where: { $0.id == id }),
+           let fileName = item.sourceFileName,
+           let directory = importedFilesDirectory {
+            try? fileManager.removeItem(at: directory.appendingPathComponent(fileName))
+        }
         items.removeAll { $0.id == id }
         save()
     }
@@ -82,31 +104,59 @@ struct AddVaultAppSheet: View {
     @State private var bundleID = ""
     @State private var launchURL = ""
     @State private var appStoreURL = ""
-    let onAdd: (String, String, String, String) -> Void
+    @State private var websiteURL = ""
+    @State private var selectedFileName: String?
+    @State private var fileStatus: String?
+    @State private var showingFileImporter = false
+    @State private var importError: String?
+    let onAdd: (String, String, String, String, String, String?) -> Void
+
+    private var allowedImportTypes: [UTType] {
+        ["ipa", "tipa", "zip"].compactMap { UTType(filenameExtension: $0) }
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Thông tin ứng dụng") {
+                Section("Thêm ứng dụng") {
                     TextField("Tên ứng dụng", text: $name)
+                    TextField("Trang web / URL (ẩn thanh địa chỉ khi mở)", text: $websiteURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                     TextField("Bundle ID (không bắt buộc)", text: $bundleID)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     TextField("URL scheme để mở app (không bắt buộc)", text: $launchURL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    TextField("Link App Store (https://apps.apple.com/...)", text: $appStoreURL)
+                    TextField("Link App Store (không bắt buộc)", text: $appStoreURL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
+                Section("Nhập tệp ứng dụng") {
+                    Button {
+                        showingFileImporter = true
+                    } label: {
+                        Label(selectedFileName == nil ? "Chọn IPA / TIPA / ZIP từ Tệp" : "Chọn tệp khác", systemImage: "doc.badge.plus")
+                    }
+                    if let selectedFileName {
+                        Label(selectedFileName, systemImage: "checkmark.circle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.green)
+                    }
+                    if let fileStatus {
+                        Text(fileStatus).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
                 Section {
-                    Label("Ứng dụng được lưu như một mục độc lập trong Thư viện. Bundle ID/URL scheme chỉ là thông tin do bạn nhập; chúng không cài đặt hay nhúng ứng dụng thật.", systemImage: "info.circle")
+                    Label("iOS không cho ứng dụng này đọc danh sách app trên Màn hình chính hoặc trích xuất IPA từ ứng dụng App Store đã cài. Bạn có thể tự thêm mục, URL web và tệp IPA/TIPA/ZIP mà bạn có quyền truy cập.", systemImage: "info.circle")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Thêm ứng dụng")
+            .navigationTitle("Thêm vào Thư viện")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -114,11 +164,43 @@ struct AddVaultAppSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Lưu") {
-                        onAdd(name, bundleID, launchURL, appStoreURL)
+                        onAdd(name, bundleID, launchURL, appStoreURL, websiteURL, selectedFileName)
                         dismiss()
                     }
                     .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
+            }
+            .fileImporter(isPresented: $showingFileImporter, allowedContentTypes: allowedImportTypes, allowsMultipleSelection: false) { result in
+                do {
+                    guard let source = try result.get().first else { return }
+                    let ext = source.pathExtension.lowercased()
+                    guard ["ipa", "tipa", "zip"].contains(ext) else {
+                        throw NSError(domain: "AppVaultImport", code: 1, userInfo: [NSLocalizedDescriptionKey: "Chỉ hỗ trợ tệp IPA, TIPA hoặc ZIP."])
+                    }
+                    let hasAccess = source.startAccessingSecurityScopedResource()
+                    defer { if hasAccess { source.stopAccessingSecurityScopedResource() } }
+                    let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                        .appendingPathComponent("TrollStoreLibrary/AppVaultFiles", isDirectory: true)
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    let base = source.deletingPathExtension().lastPathComponent
+                    var destination = directory.appendingPathComponent(source.lastPathComponent)
+                    if FileManager.default.fileExists(atPath: destination.path) {
+                        destination = directory.appendingPathComponent("\(base)-\(UUID().uuidString.prefix(8)).\(ext)")
+                    }
+                    try FileManager.default.copyItem(at: source, to: destination)
+                    selectedFileName = destination.lastPathComponent
+                    if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        name = base
+                    }
+                    fileStatus = "Đã sao chép tệp vào kho riêng của ứng dụng."
+                } catch {
+                    importError = error.localizedDescription
+                }
+            }
+            .alert("Không nhập được tệp", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
+                Button("Đóng", role: .cancel) { importError = nil }
+            } message: {
+                Text(importError ?? "")
             }
         }
     }
@@ -127,8 +209,16 @@ struct AddVaultAppSheet: View {
 struct VaultAppDataSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State var app: AppVaultItem
+    @State private var showingWebApp = false
+    @State private var showingFileShare = false
     let onSave: (AppVaultItem) -> Void
     let onLaunch: (String) -> Void
+
+    private var importedFileURL: URL? {
+        guard let fileName = app.sourceFileName,
+              let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
+        return documents.appendingPathComponent("TrollStoreLibrary/AppVaultFiles", isDirectory: true).appendingPathComponent(fileName)
+    }
 
     var body: some View {
         NavigationStack {
@@ -141,52 +231,113 @@ struct VaultAppDataSheet: View {
                         .background(Color.cyan.opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(app.name).font(.headline)
-                        Text("Dữ liệu riêng được lưu trong Troll Store VIP")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text("Mục riêng trong Troll Store VIP")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                Text("Dữ liệu ứng dụng").font(.headline)
+                Text("Dữ liệu ghi chú riêng").font(.headline)
                 TextEditor(text: $app.userData)
                     .padding(8)
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.secondary.opacity(0.25)))
+                if let website = app.websiteURL, !website.isEmpty {
+                    Button { showingWebApp = true } label: {
+                        Label("Mở ứng dụng web (ẩn địa chỉ)", systemImage: "globe")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                if let fileURL = importedFileURL, FileManager.default.fileExists(atPath: fileURL.path) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Label(fileURL.lastPathComponent, systemImage: "doc.zipper")
+                            .font(.footnote)
+                            .lineLimit(2)
+                        ShareLink(item: fileURL) {
+                            Label("Chia sẻ / Lưu tệp đã nhập", systemImage: "square.and.arrow.up")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        Text("Tệp ZIP được giữ nguyên dưới dạng ZIP; không tự chuyển ZIP/TIPA thành IPA. Việc nhập tệp không cài đặt ứng dụng.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
                 if !app.launchURL.isEmpty {
-                    Button {
-                        onLaunch(app.launchURL)
-                    } label: {
-                        Label("Mở ứng dụng bằng URL scheme", systemImage: "arrow.up.forward.app")
+                    Button { onLaunch(app.launchURL) } label: {
+                        Label("Mở bằng URL scheme", systemImage: "arrow.up.forward.app")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
                 }
                 if let appStoreURL = app.appStoreURL, !appStoreURL.isEmpty {
-                    Button {
-                        onLaunch(appStoreURL)
-                    } label: {
-                        Label("Mở trang ứng dụng trên App Store", systemImage: "app.store")
+                    Button { onLaunch(appStoreURL) } label: {
+                        Label("Mở trang App Store", systemImage: "app.store")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
                 }
-                Text("Nội dung tại đây được lưu riêng. Xóa biểu tượng ngoài Màn hình chính không xóa mục hoặc dữ liệu này.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text("Xóa mục này khỏi Thư viện không gỡ ứng dụng gốc khỏi iPhone. iOS không cho phép ứng dụng bên thứ ba sao chép ứng dụng App Store thành IPA.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             }
             .padding()
             .navigationTitle("Kho ứng dụng")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Đóng") { dismiss() }
-                }
+                ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Lưu dữ liệu") {
-                        onSave(app)
-                        dismiss()
-                    }
+                    Button("Lưu ghi chú") { onSave(app); dismiss() }
+                }
+            }
+            .sheet(isPresented: $showingWebApp) {
+                if let website = app.websiteURL, let url = Self.normalizedWebURL(website) {
+                    HiddenAddressWebAppView(url: url, title: app.name)
                 }
             }
         }
+    }
+
+    private static func normalizedWebURL(_ value: String) -> URL? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let candidate = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+        guard let url = URL(string: candidate),
+              ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              url.host != nil else { return nil }
+        return url
+    }
+}
+
+private struct HiddenAddressWebAppView: View {
+    @Environment(\.dismiss) private var dismiss
+    let url: URL
+    let title: String
+
+    var body: some View {
+        NavigationStack {
+            HiddenAddressWebView(url: url)
+                .ignoresSafeArea(edges: .bottom)
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button { NotificationCenter.default.post(name: .init("HiddenWebAppReload"), object: nil) } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                    }
+                }
+        }
+    }
+}
+
+private struct HiddenAddressWebView: UIViewRepresentable {
+    let url: URL
+
+    func makeUIView(context: Context) -> WKWebView {
+        let view = WKWebView(frame: .zero)
+        view.load(URLRequest(url: url))
+        return view
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        if uiView.url == nil { uiView.load(URLRequest(url: url)) }
     }
 }
