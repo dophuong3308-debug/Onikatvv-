@@ -7,6 +7,24 @@ import UniformTypeIdentifiers
 import AVKit
 import ImageIO
 
+/// Imports the original movie file instead of asking PhotosPicker for Data,
+/// which can produce a converted representation and may omit the source audio.
+private struct PickedVideoFile: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .movie) { received in
+            let source = received.file
+            let fileExtension = source.pathExtension.isEmpty ? "mov" : source.pathExtension
+            let destination = FileManager.default.temporaryDirectory
+                .appendingPathComponent("TrollStore-Import-\(UUID().uuidString)")
+                .appendingPathExtension(fileExtension)
+            try FileManager.default.copyItem(at: source, to: destination)
+            return PickedVideoFile(url: destination)
+        }
+    }
+}
+
 private enum StoreTab: String, CaseIterable {
     case library = "Thư viện"
     case beta = "BETA"
@@ -967,11 +985,13 @@ private struct LibraryView: View {
                     var failures: [String] = []
                     for item in items {
                         do {
-                            guard let data = try await item.loadTransferable(type: Data.self) else {
-                                throw NSError(domain: "TrollStoreLibrary", code: 4, userInfo: [NSLocalizedDescriptionKey: "Không đọc được video đã chọn."])
+                            guard let importedVideo = try await item.loadTransferable(type: PickedVideoFile.self) else {
+                                throw NSError(domain: "TrollStoreLibrary", code: 4, userInfo: [NSLocalizedDescriptionKey: "Không đọc được tệp video gốc từ Photos."])
                             }
-                            let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "mov"
-                            _ = try store.saveVideo(data: data, preferredName: "Video-\(UUID().uuidString).\(ext)")
+                            defer { try? FileManager.default.removeItem(at: importedVideo.url) }
+                            // Copy the complete movie container into the app library;
+                            // do not re-encode it or extract only its video track.
+                            try store.importFiles([importedVideo.url])
                             savedCount += 1
                         } catch {
                             failures.append(error.localizedDescription)
