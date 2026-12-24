@@ -102,7 +102,8 @@ Google and Apple endpoints verify signed provider tokens server-side. Only verif
 - `GET /api/vip/status` user Bearer token
 - `GET /api/cloud/files` Bearer token
 - `POST /api/cloud/upload` multipart field `file`, Bearer token
-- `GET /api/cloud/files/:id/download` Bearer token (returns a short-lived signed URL to the stored object; compressed backups remain gzip data)\n- `GET /api/cloud/files/:id/restore` Bearer token (streams the original, transparently decompressed file)
+- `GET /api/cloud/files/:id/download` Bearer token (returns a short-lived signed URL to the stored object; compressed backups remain gzip data) 
+- `GET /api/cloud/files/:id/restore` Bearer token (streams the original, transparently decompressed file)
 - `DELETE /api/cloud/files/:id` Bearer token
 
 The API does not expose admin registration. Admin role is assigned only to the configured `ADMIN_EMAIL` at startup.
