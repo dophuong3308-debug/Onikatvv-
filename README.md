@@ -58,7 +58,12 @@ These links identify the source project; they are not an Apple signing certifica
 
 ## Public downloads
 
-- **iOS IPA (unsigned):** [Download the latest public iOS release](https://github.com/dophuong3308-debug/Onikatvv-/releases/latest) — sign with a valid certificate and provisioning profile before installation.
+![Troll Store app icon](https://raw.githubusercontent.com/dophuong3308-debug/Onikatvv-/main/TrollStore/AppIconSource.jpg)
+
+**Troll Store — iOS IPA (unsigned)**  
+[Open direct IPA download / latest release](https://github.com/dophuong3308-debug/Onikatvv-/releases/latest)
+
+Import the IPA into a signing app such as ESign and sign it with your own valid certificate and provisioning profile before installation.
 - **Android APK:** Android source and build workflow are present, but no verified current Android release is available from this iOS build. Check the [public releases page](https://github.com/dophuong3308-debug/Onikatvv-/releases) for separately published Android packages.
 
 ## Build and download
