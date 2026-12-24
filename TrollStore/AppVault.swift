@@ -318,11 +318,6 @@ private struct HiddenAddressWebAppView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button { NotificationCenter.default.post(name: .init("HiddenWebAppReload"), object: nil) } label: {
-                            Image(systemName: "arrow.clockwise")
-                        }
-                    }
                 }
         }
     }
