@@ -107,7 +107,9 @@ struct AddVaultAppSheet: View {
     @State private var launchURL = ""
     @State private var appStoreURL = ""
     @State private var websiteURL = ""
-    @State private var selectedFileName: String?
+    @State private var downloadURL = ""
+    @State private var isDownloading = false
+    @State private var selectedFileName?
     @State private var fileStatus: String?
     @State private var showingFileImporter = false
     @State private var importError: String?
@@ -115,6 +117,62 @@ struct AddVaultAppSheet: View {
 
     private var allowedImportTypes: [UTType] {
         ["ipa", "tipa", "zip"].compactMap { UTType(filenameExtension: $0) }
+    }
+
+    @MainActor
+    private func downloadArchiveFromURL() async {
+        let rawURL = downloadURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: rawURL), url.scheme?.lowercased() == "https", url.host != nil else {
+            importError = "URL phải là liên kết HTTPS hợp lệ."
+            return
+        }
+        isDownloading = true
+        defer { isDownloading = false }
+        do {
+            let (temporaryURL, response) = try await URLSession.shared.download(from: url)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                throw NSError(domain: "AppVaultImport", code: 2, userInfo: [NSLocalizedDescriptionKey: "Máy chủ không trả về tệp thành công."])
+            }
+            let finalURL = http.url ?? url
+            guard finalURL.scheme?.lowercased() == "https" else {
+                throw NSError(domain: "AppVaultImport", code: 3, userInfo: [NSLocalizedDescriptionKey: "Đường dẫn chuyển hướng không còn dùng HTTPS."])
+            }
+            let suggested = http.suggestedFilename ?? finalURL.lastPathComponent
+            let ext = URL(fileURLWithPath: suggested).pathExtension.lowercased()
+            guard ["ipa", "tipa", "zip"].contains(ext) else {
+                throw NSError(domain: "AppVaultImport", code: 4, userInfo: [NSLocalizedDescriptionKey: "URL phải trả về tệp có đuôi .ipa, .tipa hoặc .zip."])
+            }
+            let handle = try FileHandle(forReadingFrom: temporaryURL)
+            let signature = try handle.read(upToCount: 4) ?? Data()
+            try handle.close()
+            guard signature.count >= 4, signature[0] == 0x50, signature[1] == 0x4B,
+                  [0x03, 0x05, 0x07].contains(signature[2]) else {
+                throw NSError(domain: "AppVaultImport", code: 5, userInfo: [NSLocalizedDescriptionKey: "Nội dung tải về không có chữ ký kho ZIP hợp lệ."])
+            }
+            let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("TrollStoreLibrary/AppVaultFiles", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let enteredName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawBase = URL(fileURLWithPath: suggested).deletingPathExtension().lastPathComponent
+            let base = (enteredName.isEmpty ? rawBase : enteredName)
+                .replacingOccurrences(of: "/", with: "-")
+                .replacingOccurrences(of: ":", with: "-")
+            let safeBase = String(base.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) })
+                .trimmingCharacters(in: CharacterSet(charactersIn: " ."))
+            guard !safeBase.isEmpty else {
+                throw NSError(domain: "AppVaultImport", code: 6, userInfo: [NSLocalizedDescriptionKey: "Không tạo được tên tệp an toàn."])
+            }
+            var destination = directory.appendingPathComponent("\(safeBase).\(ext)")
+            if FileManager.default.fileExists(atPath: destination.path) {
+                destination = directory.appendingPathComponent("\(safeBase)-\(UUID().uuidString.prefix(8)).\(ext)")
+            }
+            try FileManager.default.moveItem(at: temporaryURL, to: destination)
+            selectedFileName = destination.lastPathComponent
+            if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { name = rawBase }
+            fileStatus = "Đã tải và lưu tệp vào kho riêng. Chưa cài đặt hoặc ký ứng dụng."
+        } catch {
+            importError = "Không tải được tệp: \(error.localizedDescription)"
+        }
     }
 
     var body: some View {
@@ -138,6 +196,20 @@ struct AddVaultAppSheet: View {
                         .autocorrectionDisabled()
                 }
                 Section("Nhập tệp ứng dụng") {
+                    TextField("URL tải trực tiếp IPA / TIPA / ZIP (HTTPS)", text: $downloadURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button {
+                        Task { await downloadArchiveFromURL() }
+                    } label: {
+                        if isDownloading {
+                            HStack { ProgressView(); Text("Đang tải tệp…") }
+                        } else {
+                            Label("Tải tệp từ URL", systemImage: "arrow.down.circle")
+                        }
+                    }
+                    .disabled(isDownloading || downloadURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Button {
                         showingFileImporter = true
                     } label: {
