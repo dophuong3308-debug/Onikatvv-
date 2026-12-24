@@ -837,7 +837,7 @@ private struct LibraryView: View {
                         Image(systemName: "photo.badge.plus")
                     }
                     .accessibilityLabel("Thêm ảnh từ Photos")
-                    PhotosPicker(selection: $selectedVideos, maxSelectionCount: 20, matching: .videos, photoLibrary: .shared()) {
+                    PhotosPicker(selection: $selectedVideos, maxSelectionCount: nil, matching: .videos, photoLibrary: .shared()) {
                         Image(systemName: "video.badge.plus")
                     }
                     .accessibilityLabel("Thêm nhiều video từ Photos")
@@ -1062,454 +1062,149 @@ private struct BetaView: View {
 }
 
 private struct AdminView: View {
-    @AppStorage("CloudAddress") private var cloudAddress = ""
-    @EnvironmentObject private var api: RemoteAPI
-    @State private var email = ""
-    @State private var password = ""
-    @State private var status = "Đăng nhập bằng tài khoản quản trị đã cấu hình trên máy chủ."
-    @State private var overview: AdminOverview?
-    @State private var isBusy = false
-    @State private var licenseDays = 365
-    @State private var generatedCode: String?
-    @State private var isAdminVerified = false
-
     var body: some View {
         NavigationStack {
             Form {
-                Section("Máy chủ API") {
-                    TextField("https://api.example.com", text: $cloudAddress)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-                Section("Xác thực quản trị") {
-                    TextField("Email quản trị", text: $email)
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.emailAddress)
-                        .autocorrectionDisabled()
-                    SecureField("Mật khẩu", text: $password)
-                    Button {
-                        Task { await signIn() }
-                    } label: {
-                        HStack {
-                            if isBusy { ProgressView() }
-                            Text(isBusy ? "Đang xác thực..." : "Đăng nhập và kiểm tra quyền Admin")
-                        }
-                    }
-                    .disabled(isBusy || email.isEmpty || password.isEmpty || cloudAddress.isEmpty)
-                    if isAdminVerified {
-                        Button("Làm mới bảng điều khiển") {
-                            Task { await reloadAdminOverview() }
-                        }
-                        .disabled(isBusy)
-                        Button("Đăng xuất Admin", role: .destructive) {
-                            api.logout()
-                            isAdminVerified = false
-                            overview = nil
-                            generatedCode = nil
-                            status = "Đã đăng xuất khỏi khu vực Admin."
-                        }
-                    }
-                }
-                Section("Tình trạng quản trị") {
-                    Label(isAdminVerified ? "Admin đã xác thực" : "Chưa xác thực Admin", systemImage: isAdminVerified ? "checkmark.shield.fill" : "lock.shield")
-                        .foregroundStyle(isAdminVerified ? Color.green : Color.secondary)
-                    Text(status).font(.footnote).foregroundStyle(.secondary)
-                    if let overview {
-                        LabeledContent("Tài khoản", value: "\(overview.users)")
-                        LabeledContent("Tệp Cloud", value: "\(overview.files)")
-                        LabeledContent("Dung lượng đang dùng", value: ByteCountFormatter.string(fromByteCount: overview.storedBytes, countStyle: .file))
-                        LabeledContent("Mã VIP đã tạo", value: "\(overview.licenses)")
-                        LabeledContent("Hạn mức mỗi tài khoản", value: ByteCountFormatter.string(fromByteCount: overview.perUserQuotaBytes, countStyle: .file))
-                    }
-                }
-                if isAdminVerified {
-                    Section("Cấp mã VIP") {
-                        Stepper("Thời hạn: \(licenseDays) ngày", value: $licenseDays, in: 1...3650)
-                        Button {
-                            Task { await issueLicense() }
-                        } label: {
-                            Label("Tạo mã VIP", systemImage: "key.fill")
-                        }
-                        .disabled(isBusy || overview == nil)
-                        if let generatedCode {
-                            Text("Mã mới — hãy lưu lại ngay:")
-                                .font(.caption).foregroundStyle(.secondary)
-                            Text(generatedCode)
-                                .font(.system(.body, design: .monospaced))
-                                .textSelection(.enabled)
-                            ShareLink(item: generatedCode) {
-                                Label("Chia sẻ / lưu mã", systemImage: "square.and.arrow.up")
-                            }
-                        }
-                    }
-                }
                 Section {
-                    Text("Quyền Admin được xác minh ở máy chủ. Không có mật khẩu mặc định trong ứng dụng; tài khoản quản trị được tạo từ ADMIN_EMAIL và ADMIN_PASSWORD_HASH khi triển khai backend.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    Label("Tất cả tính năng người dùng: MIỄN PHÍ", systemImage: "crown.fill")
+                        .font(.headline)
+                        .foregroundStyle(.yellow)
+                    Text("Không cần tài khoản, mật khẩu, mã VIP, gia hạn hoặc thanh toán để sử dụng các tab trong ứng dụng.")
+                        .font(.footnote)
+                }
+                Section("Quyền truy cập") {
+                    Label("TrollStore Official — miễn phí", systemImage: "checkmark.circle.fill")
+                    Label("BETA PLUS — miễn phí", systemImage: "checkmark.circle.fill")
+                    Label("Kho lưu trữ trên thiết bị — miễn phí", systemImage: "checkmark.circle.fill")
+                    Label("Project, trình duyệt và các tab tiện ích — miễn phí", systemImage: "checkmark.circle.fill")
+                }
+                Section("Lưu ý") {
+                    Text("Màn hình này là bảng thông tin quyền sử dụng miễn phí; không còn yêu cầu đăng nhập Admin và không cung cấp thao tác quản trị máy chủ hoặc cấp mã VIP.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("VIP Admin")
-            .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
-                if api.isAuthenticated && isAdminVerified { Task { await reloadAdminOverview() } }
-            }
-            .onChange(of: api.isAuthenticated) { authenticated in
-                if !authenticated {
-                    isAdminVerified = false
-                    overview = nil
-                    generatedCode = nil
-                    status = "Đăng nhập bằng tài khoản quản trị đã cấu hình trên máy chủ."
-                }
-            }
-        }
-    }
-
-    @MainActor
-    private func reloadAdminOverview() async {
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            overview = try await api.adminOverview(base: cloudAddress)
-            status = "Đã làm mới dữ liệu quản trị."
-        } catch {
-            status = error.localizedDescription
-        }
-    }
-
-    @MainActor
-    private func issueLicense() async {
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            let license = try await api.createLicense(base: cloudAddress, durationDays: licenseDays)
-            generatedCode = license.code
-            overview = try await api.adminOverview(base: cloudAddress)
-            status = "Đã tạo mã VIP có thời hạn \(licenseDays) ngày. Hãy lưu mã ngay; máy chủ không thể hiển thị lại mã thô."
-        } catch {
-            status = error.localizedDescription
-        }
-    }
-
-    @MainActor
-    private func signIn() async {
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            let result = try await api.login(base: cloudAddress, email: email, password: password)
-            guard result.user.role == "admin" else {
-                api.logout()
-                isAdminVerified = false
-                overview = nil
-                generatedCode = nil
-                status = "Tài khoản này không có quyền quản trị."
-                return
-            }
-            overview = try await api.adminOverview(base: cloudAddress)
-            isAdminVerified = true
-            status = "Đã xác thực quyền quản trị phía máy chủ."
-            password = ""
-        } catch {
-            overview = nil
-            isAdminVerified = false
-            status = error.localizedDescription
         }
     }
 }
 
 private struct CloudView: View {
-    @AppStorage("CloudAddress") private var cloudAddress = ""
-    @EnvironmentObject private var api: RemoteAPI
-    @StateObject private var googleSignIn = CloudGoogleSignIn()
-    @State private var files: [CloudFile] = []
-    @State private var usedBytes: Int64 = 0
-    @State private var quotaBytes: Int64 = 99_999_000_000
-    @State private var status = "Nhập địa chỉ máy chủ Cloud để kết nối bằng Google."
-    @State private var isBusy = false
+    @StateObject private var localStore = FileStore()
     @State private var showingImporter = false
-    @State private var showingPasswordReset = false
-    @State private var selectedCloudPhotos: [PhotosPickerItem] = []
+    @State private var status = "Kho lưu trữ cục bộ sẵn sàng — không cần đăng nhập."
+    private let virtualQuotaBytes: Int64 = 99_999_000_000_000
 
-    private var isValidServerAddress: Bool {
-        guard let components = URLComponents(string: cloudAddress.trimmingCharacters(in: .whitespacesAndNewlines)),
-              let scheme = components.scheme?.lowercased(),
-              let host = components.host, !host.isEmpty else { return false }
-        return scheme == "https" || (scheme == "http" && (host == "localhost" || host == "127.0.0.1"))
+    private var usedBytes: Int64 {
+        localStore.files.reduce(Int64(0)) { total, url in
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey])
+            return total + Int64(values?.fileSize ?? 0)
+        }
+    }
+
+    private var usedPercent: Double {
+        guard virtualQuotaBytes > 0 else { return 0 }
+        return min(Double(usedBytes) / Double(virtualQuotaBytes), 1)
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Máy chủ Cloud") {
-                    TextField("https://địa-chỉ-máy-chủ", text: $cloudAddress)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    if !isValidServerAddress {
-                        Text("Nhập địa chỉ API HTTPS đang hoạt động trước khi kết nối bằng Google.")
+                Section("Kho lưu trữ miễn phí") {
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack {
+                            Label("Đã sử dụng", systemImage: "externaldrive.fill")
+                            Spacer()
+                            Text(ByteCountFormatter.string(fromByteCount: usedBytes, countStyle: .file))
+                                .font(.headline)
+                                .monospacedDigit()
+                        }
+                        ProgressView(value: usedPercent)
+                            .tint(.cyan)
+                        HStack {
+                            Text(String(format: "%.6f%% đã sử dụng", usedPercent * 100))
+                            Spacer()
+                            Text("Còn \(ByteCountFormatter.string(fromByteCount: max(virtualQuotaBytes - usedBytes, 0), countStyle: .file))")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        Text("Dung lượng hiển thị tối đa: 99.999 GB (ảo)")
+                            .font(.caption.bold())
+                            .foregroundStyle(.cyan)
+                        Text("\(localStore.files.count) tệp đang lưu trên iPhone.")
                             .font(.caption)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button {
+                        showingImporter = true
+                    } label: {
+                        Label("Thêm video / ảnh / tệp", systemImage: "plus.circle.fill")
+                    }
+                    Button {
+                        localStore.reload()
+                        status = "Đã cập nhật dung lượng đang dùng."
+                    } label: {
+                        Label("Làm mới dung lượng", systemImage: "arrow.clockwise")
                     }
                 }
-                if !api.isAuthenticated {
-                    Section("Đăng nhập Cloud bằng Google") {
-                        Label("Một tài khoản Google cho Cloud dùng chung VIP và BETA.", systemImage: "person.crop.circle.badge.checkmark")
-                            .font(.footnote)
+                Section("Tệp trong kho") {
+                    if localStore.files.isEmpty {
+                        Text("0 GB đã sử dụng. Kho hiện chưa có tệp.")
                             .foregroundStyle(.secondary)
-                        Button {
-                            Task { await authenticateWithGoogle() }
-                        } label: {
+                    } else {
+                        ForEach(localStore.files, id: \.absoluteString) { url in
                             HStack(spacing: 10) {
-                                if isBusy { ProgressView() }
-                                Image(systemName: "g.circle.fill")
-                                Text(isBusy ? "Đang kết nối Google..." : "Tiếp tục với Google")
-                                    .fontWeight(.bold)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.blue)
-                        .disabled(isBusy || !isValidServerAddress || !googleSignIn.isConfigured)
-                        if !googleSignIn.isConfigured {
-                            Text("Cần cấu hình Google iOS OAuth Client ID và URL Scheme trước khi đăng nhập hoạt động.")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                        }
-                    }
-                } else {
-                    Section("Kho lưu trữ dự phòng") {
-                        let safeQuota = max(quotaBytes, 1)
-                        let safeUsed = max(usedBytes, 0)
-                        let remainingBytes = max(safeQuota - safeUsed, 0)
-                        let usage = min(Double(safeUsed) / Double(safeQuota), 1)
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Label("Đã sử dụng", systemImage: "externaldrive.fill")
-                                Spacer()
-                                Text(String(format: "%.3f GB · %.1f MB", Double(safeUsed) / 1_000_000_000, Double(safeUsed) / 1_000_000))
-                                    .font(.headline).monospacedDigit()
-                            }
-                            ProgressView(value: usage)
-                                .tint(.green)
-                            HStack {
-                                Text(String(format: "%.2f%% đã sử dụng", usage * 100))
-                                Spacer()
-                                Text(String(format: "Còn %.3f GB · %.1f MB", Double(remainingBytes) / 1_000_000_000, Double(remainingBytes) / 1_000_000))
-                            }
-                            .font(.caption).foregroundStyle(.secondary)
-                            Text(String(format: "Hạn mức máy chủ: %.3f GB", Double(safeQuota) / 1_000_000_000))
-                                .font(.caption2).foregroundStyle(.secondary)
-                            Text("\(files.count) tệp đang được sao lưu. Có thể chọn nhiều loại tệp từ ứng dụng Tệp.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Button {
-                            showingImporter = true
-                        } label: {
-                            Label("Sao lưu tệp bất kỳ từ ứng dụng Tệp", systemImage: "archivebox")
-                        }
-                        .disabled(isBusy)
-                        PhotosPicker(selection: $selectedCloudPhotos, maxSelectionCount: 50, matching: .images, photoLibrary: .shared()) {
-                            Label("Sao lưu nhiều ảnh từ Photos", systemImage: "photo.stack")
-                        }
-                        .disabled(isBusy)
-                        Button("Làm mới dung lượng và danh sách") {
-                            Task { await refreshFiles() }
-                        }
-                        .disabled(isBusy)
-                    }
-                    Section("Tệp đã lưu") {
-                        if files.isEmpty {
-                            Text("Chưa có tệp trên Cloud.").foregroundStyle(.secondary)
-                        } else {
-                            ForEach(files) { file in
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(file.originalName).lineLimit(2)
-                                    Text(ByteCountFormatter.string(fromByteCount: file.sizeBytes, countStyle: .file))
-                                        .font(.caption).foregroundStyle(.secondary)
-                                    HStack {
-                                        Button("Tải xuống") {
-                                            Task { await download(file) }
-                                        }
-                                        Spacer()
-                                        Button("Xóa", role: .destructive) {
-                                            Task { await delete(file) }
-                                        }
-                                    }
-                                    .font(.subheadline)
+                                Image(systemName: ["mp4", "mov", "m4v", "avi", "mkv"].contains(url.pathExtension.lowercased()) ? "video.fill" : "doc.fill")
+                                    .foregroundStyle(.cyan)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(url.lastPathComponent).lineLimit(1)
+                                    let values = try? url.resourceValues(forKeys: [.fileSizeKey])
+                                    Text(ByteCountFormatter.string(fromByteCount: Int64(values?.fileSize ?? 0), countStyle: .file))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
                                 }
+                                Spacer()
+                                Button(role: .destructive) {
+                                    localStore.remove(url)
+                                    status = "Đã xóa \(url.lastPathComponent)."
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                                .buttonStyle(.borderless)
                             }
-                        }
-                    }
-                    Section {
-                        Button("Đăng xuất", role: .destructive) {
-                            api.logout()
-                            files = []
-                            status = "Đã đăng xuất."
                         }
                     }
                 }
                 Section("Trạng thái") {
-                    Text(status).font(.footnote).foregroundStyle(.secondary)
-                }
-                Section {
-                    Text("Dung lượng thực tế và hạn mức sao lưu do máy chủ Cloud cùng kho lưu trữ bên ngoài cấp. Mục tiêu thiết kế là 99.999 GB, nhưng chưa thể hiển thị hoặc sử dụng hạn mức này cho đến khi backend và kho lưu trữ có đủ dung lượng được triển khai. Tệp được nén trước khi tải lên kho lưu trữ từ xa; khi khôi phục, máy chủ tự giải nén để trả lại tệp gốc. Hạn mức 99.999 GB là quota logic do máy chủ kiểm soát, không phải cam kết dung lượng miễn phí từ nhà cung cấp.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    Text(status)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text("99.999 GB là chỉ số dung lượng ảo để hiển thị trong giao diện, không phải bộ nhớ vật lý hoặc dung lượng Cloud thật. Tệp vẫn chiếm dung lượng thật trên iPhone; ứng dụng không đặt giới hạn thời lượng video cố định, nhưng thời lượng lưu thực tế phụ thuộc dung lượng trống và khả năng của iOS.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Cloud")
-            .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
-                if api.isAuthenticated { Task { await refreshFiles() } }
-            }
+            .navigationTitle("Kho lưu trữ")
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls):
-                    guard !urls.isEmpty else { return }
-                    Task { await upload(urls) }
+                    do {
+                        try localStore.importFiles(urls)
+                        status = "Đã thêm \(urls.count) tệp vào kho miễn phí."
+                    } catch {
+                        status = "Không thể thêm tệp: \(error.localizedDescription)"
+                    }
                 case .failure(let error):
                     status = error.localizedDescription
                 }
             }
-            .onChange(of: selectedCloudPhotos) { items in
-                guard !items.isEmpty else { return }
-                Task { await uploadPhotos(items) }
+            .onReceive(NotificationCenter.default.publisher(for: .trollStoreLibraryChanged)) { _ in
+                localStore.reload()
             }
-            .task {
-                if api.isAuthenticated { await refreshFiles() }
+            .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
+                localStore.reload()
+                status = "Đã cập nhật dung lượng đang dùng."
             }
-        }
-    }
-
-    @MainActor
-    private func authenticateWithGoogle() async {
-        guard isValidServerAddress else {
-            status = "Nhập địa chỉ API HTTPS hợp lệ trước khi kết nối Cloud."
-            return
-        }
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            let idToken = try await googleSignIn.signIn()
-            let response = try await api.signInWithProvider(
-                base: cloudAddress.trimmingCharacters(in: .whitespacesAndNewlines),
-                provider: "google",
-                idToken: idToken
-            )
-            usedBytes = response.user.usedBytes
-            quotaBytes = response.quotaBytes
-            status = "Đăng nhập Cloud bằng Google thành công."
-            await refreshFiles(updateStatus: false)
-        } catch {
-            status = error.localizedDescription
-        }
-    }
-
-    @MainActor
-    private func refreshFiles(updateStatus: Bool = true) async {
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            let result = try await api.cloudFiles(base: cloudAddress)
-            files = result.files
-            usedBytes = result.usedBytes
-            quotaBytes = result.quotaBytes
-            if updateStatus { status = "Đã đồng bộ danh sách Cloud." }
-        } catch {
-            if updateStatus { status = error.localizedDescription }
-        }
-    }
-
-    @MainActor
-    private func upload(_ selectedFiles: [URL]) async {
-        guard !selectedFiles.isEmpty else { return }
-        isBusy = true
-        defer { isBusy = false }
-        var uploaded = 0
-        var failures: [String] = []
-        for file in selectedFiles {
-            do {
-                try await api.upload(base: cloudAddress, file: file)
-                uploaded += 1
-            } catch {
-                failures.append("\(file.lastPathComponent): \(error.localizedDescription)")
-            }
-        }
-        do {
-            let result = try await api.cloudFiles(base: cloudAddress)
-            files = result.files
-            usedBytes = result.usedBytes
-            quotaBytes = result.quotaBytes
-        } catch {
-            failures.append(error.localizedDescription)
-        }
-        status = failures.isEmpty
-            ? "Đã tải lên Cloud \(uploaded)/\(selectedFiles.count) tệp."
-            : "Đã tải lên \(uploaded)/\(selectedFiles.count) tệp. Lỗi: \(failures.first ?? "Không rõ nguyên nhân")"
-    }
-
-    @MainActor
-    private func uploadPhotos(_ items: [PhotosPickerItem]) async {
-        guard !items.isEmpty else { return }
-        isBusy = true
-        defer {
-            isBusy = false
-            selectedCloudPhotos = []
-        }
-        var uploaded = 0
-        var failures: [String] = []
-        for item in items {
-            let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-            let temporaryURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("CloudPhoto-\(UUID().uuidString).\(ext)")
-            do {
-                guard let data = try await item.loadTransferable(type: Data.self) else {
-                    throw NSError(domain: "TrollStoreCloud", code: 2, userInfo: [NSLocalizedDescriptionKey: "Không đọc được ảnh đã chọn."])
-                }
-                try data.write(to: temporaryURL, options: .atomic)
-                defer { try? FileManager.default.removeItem(at: temporaryURL) }
-                try await api.upload(base: cloudAddress, file: temporaryURL)
-                uploaded += 1
-            } catch {
-                try? FileManager.default.removeItem(at: temporaryURL)
-                failures.append(error.localizedDescription)
-            }
-        }
-        do {
-            let result = try await api.cloudFiles(base: cloudAddress)
-            files = result.files
-            usedBytes = result.usedBytes
-            quotaBytes = result.quotaBytes
-        } catch {
-            failures.append(error.localizedDescription)
-        }
-        status = failures.isEmpty
-            ? "Đã lưu lên Cloud \(uploaded)/\(items.count) ảnh."
-            : "Đã lưu lên Cloud \(uploaded)/\(items.count) ảnh. Lỗi: \(failures.first ?? "Không rõ nguyên nhân")"
-    }
-
-    @MainActor
-    private func download(_ file: CloudFile) async {
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            let localURL = try await api.downloadFile(
-                base: cloudAddress, fileID: file.id, fileName: file.originalName
-            )
-            status = "Đã tải \(localURL.lastPathComponent) vào Thư viện."
-            NotificationCenter.default.post(name: .trollStoreLibraryChanged, object: nil)
-        } catch {
-            status = error.localizedDescription
-        }
-    }
-
-    @MainActor
-    private func delete(_ file: CloudFile) async {
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            try await api.deleteFile(base: cloudAddress, fileID: file.id)
-            await refreshFiles()
-        } catch {
-            status = error.localizedDescription
         }
     }
 }
