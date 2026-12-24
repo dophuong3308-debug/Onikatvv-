@@ -2,7 +2,7 @@ name: TrollStoreAllInOne
 options:
   bundleIdPrefix: com.dophuong3308
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "26.0"
 targets:
   TrollStoreAllInOne:
     type: application
