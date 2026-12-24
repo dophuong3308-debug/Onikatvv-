@@ -18,9 +18,9 @@ targets:
         INFOPLIST_KEY_UILaunchStoryboardName: LaunchScreen
         INFOPLIST_KEY_CFBundleDisplayName: "Troll Store ( VIP PRO IPA , TIPA , TAR OR ZIP )"
         INFOPLIST_KEY_CFBundleShortVersionString: "1.6.7"
-        INFOPLIST_KEY_CFBundleVersion: "225"
+        INFOPLIST_KEY_CFBundleVersion: "226"
         MARKETING_VERSION: "1.6.7"
-        CURRENT_PROJECT_VERSION: "225"
+        CURRENT_PROJECT_VERSION: "226"
         INFOPLIST_KEY_NSFaceIDUsageDescription: "Face ID được dùng để mở khóa ứng dụng TrollStore VIP."
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Cho phép Troll Store VIP lưu ảnh và video bạn chọn vào thư viện Ảnh của iPhone."
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
