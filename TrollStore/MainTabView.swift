@@ -556,7 +556,7 @@ private struct LibraryView: View {
                                 Button {
                                     saveMediaToPhotos(Array(selectedMediaForPhotos))
                                 } label: {
-                                    Label("Lưu vào Ảnh", systemImage: "photo.badge.arrow.down")
+                                    Label("Lưu vào Ảnh iPhone", systemImage: "photo.badge.arrow.down")
                                         .frame(maxWidth: .infinity)
                                 }
                                 .buttonStyle(.borderedProminent)
@@ -1995,9 +1995,9 @@ private extension LibraryView {
         let mediaURLs = urls.filter { isPhotoFile($0) || isVideoFile($0) }
         guard !mediaURLs.isEmpty else { return }
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-            guard status == .authorized else {
+            guard status == .authorized || status == .limited else {
                 DispatchQueue.main.async {
-                    shareSaveError = "Ứng dụng chưa được cấp quyền thêm ảnh/video vào thư viện Ảnh. Hãy cấp quyền trong Cài đặt iPhone."
+                    shareSaveError = "Troll Store VIP chưa được cấp quyền lưu ảnh/video vào ứng dụng Ảnh. Hãy mở Cài đặt > Quyền riêng tư & Bảo mật > Ảnh và cấp quyền cho Troll Store VIP."
                 }
                 return
             }
@@ -2016,7 +2016,7 @@ private extension LibraryView {
                         isSelectingMediaForPhotos = false
                         shareSaveError = nil
                     } else {
-                        shareSaveError = error?.localizedDescription ?? "Không thể lưu các mục đã chọn vào thư viện Ảnh."
+                        shareSaveError = error?.localizedDescription ?? "Không thể lưu các mục đã chọn vào Ảnh iPhone. Hãy kiểm tra quyền truy cập và dung lượng thiết bị."
                     }
                 }
             }
