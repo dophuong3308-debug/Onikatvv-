@@ -4,8 +4,10 @@ import SwiftUI
 struct TrollStoreAllInOneApp: App {
     var body: some Scene {
         WindowGroup {
-            MainTabView()
-                .modifier(AppLockGate())
+            IntroExperienceGate {
+                MainTabView()
+                    .modifier(AppLockGate())
+            }
         }
     }
 }
