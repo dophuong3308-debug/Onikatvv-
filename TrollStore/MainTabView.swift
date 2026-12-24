@@ -535,53 +535,81 @@ private struct LibraryView: View {
                 }
 
                 Section {
-                    HStack(spacing: 12) {
-                        Button(isSelectingMediaForPhotos ? "Hủy chọn" : "Chọn nhiều ảnh/video") {
-                            isSelectingMediaForPhotos.toggle()
-                            if !isSelectingMediaForPhotos { selectedMediaForPhotos.removeAll() }
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(.cyan)
-                        Spacer()
-                        if isSelectingMediaForPhotos {
-                            Button {
-                                saveMediaToPhotos(Array(selectedMediaForPhotos))
-                            } label: {
-                                Label("Lưu vào Ảnh (\(selectedMediaForPhotos.count))", systemImage: "photo.badge.arrow.down")
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 10) {
+                            Button(isSelectingMediaForPhotos ? "Hủy chọn" : "Chọn nhiều ảnh/video") {
+                                isSelectingMediaForPhotos.toggle()
+                                if !isSelectingMediaForPhotos { selectedMediaForPhotos.removeAll() }
                             }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(selectedMediaForPhotos.isEmpty)
+                            .buttonStyle(.bordered)
+                            .tint(.cyan)
+                            Spacer()
+                            if isSelectingMediaForPhotos {
+                                Text("Đã chọn: \(selectedMediaForPhotos.count)")
+                                    .font(.caption.weight(.semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.cyan)
+                            }
+                        }
+                        if isSelectingMediaForPhotos {
+                            HStack(spacing: 10) {
+                                Button {
+                                    saveMediaToPhotos(Array(selectedMediaForPhotos))
+                                } label: {
+                                    Label("Lưu vào Ảnh", systemImage: "photo.badge.arrow.down")
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(selectedMediaForPhotos.isEmpty)
+
+                                Button(role: .destructive) {
+                                    deleteSelectedMedia()
+                                } label: {
+                                    Label("Xóa đã chọn", systemImage: "trash")
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(selectedMediaForPhotos.isEmpty)
+                            }
                         }
                     }
                 }
 
-                Section("Ảnh trong thư viện") {
+                Section("Ảnh trong thư viện (\(imageFiles.count))") {
                     if imageFiles.isEmpty {
                         Text("Chưa có ảnh. Bạn có thể thêm ảnh từ Photos hoặc tìm ảnh trên Google.")
                             .font(.footnote).foregroundStyle(.secondary)
                     } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 12)], spacing: 12) {
-                            ForEach(imageFiles, id: \.absoluteString) { url in
-                                VStack(alignment: .leading, spacing: 5) {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], alignment: .center, spacing: 12) {
+                            ForEach(imageFiles, id: \.standardizedFileURL.path) { url in
+                                VStack(alignment: .leading, spacing: 6) {
                                     ZStack(alignment: .topTrailing) {
                                         LibraryThumbnailView(url: url)
-                                        if isSelectingMediaForPhotos {
-                                            Button {
-                                                toggleMediaSelection(url)
-                                            } label: {
-                                                Image(systemName: selectedMediaForPhotos.contains(url) ? "checkmark.circle.fill" : "circle")
-                                                    .font(.title2)
-                                                    .symbolRenderingMode(.palette)
-                                                    .foregroundStyle(.white, .cyan)
-                                                    .padding(5)
-                                                    .background(.black.opacity(0.55), in: Circle())
+                                            .contentShape(RoundedRectangle(cornerRadius: 10))
+                                            .onTapGesture {
+                                                if isSelectingMediaForPhotos { toggleMediaSelection(url) }
                                             }
-                                            .buttonStyle(.plain)
-                                            .padding(5)
+                                        if isSelectingMediaForPhotos {
+                                            Image(systemName: selectedMediaForPhotos.contains(url) ? "checkmark.circle.fill" : "circle")
+                                                .font(.title2)
+                                                .symbolRenderingMode(.palette)
+                                                .foregroundStyle(.white, .cyan)
+                                                .padding(6)
+                                                .background(.black.opacity(0.62), in: Circle())
+                                                .padding(5)
+                                                .allowsHitTesting(false)
+                                        }
+                                    }
+                                    .overlay {
+                                        if isSelectingMediaForPhotos && selectedMediaForPhotos.contains(url) {
+                                            RoundedRectangle(cornerRadius: 10)
+                                                .stroke(Color.cyan, lineWidth: 3)
+                                                .allowsHitTesting(false)
                                         }
                                     }
                                     Text(url.lastPathComponent)
-                                        .font(.caption2).lineLimit(1)
+                                        .font(.caption2).lineLimit(1).truncationMode(.middle)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
                                     Menu {
                                         Button {
                                             shareFile = ShareableFile(url: url)
@@ -598,13 +626,22 @@ private struct LibraryView: View {
                                         } label: {
                                             Label("Lưu vào Ảnh", systemImage: "photo.badge.arrow.down")
                                         }
+                                        Button(role: .destructive) {
+                                            store.remove(url)
+                                            selectedMediaForPhotos.remove(url)
+                                        } label: {
+                                            Label("Xóa khỏi thư viện", systemImage: "trash")
+                                        }
                                     } label: {
                                         Label("Tùy chọn", systemImage: "ellipsis.circle")
                                             .font(.caption2)
                                     }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
+                        .frame(maxWidth: .infinity)
                     }
                 }
 
@@ -920,25 +957,28 @@ private struct LibraryThumbnailView: View {
     @State private var image: UIImage?
 
     var body: some View {
-        Group {
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
+        GeometryReader { geometry in
+            ZStack {
                 RoundedRectangle(cornerRadius: 10)
                     .fill(.secondary.opacity(0.12))
-                    .overlay {
-                        Image(systemName: "photo")
-                            .font(.title2)
-                            .foregroundStyle(.secondary)
-                    }
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                } else {
+                    Image(systemName: "photo")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                }
             }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
         }
-        .frame(height: 92)
+        .aspectRatio(1, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .clipped()
-        .clipShape(RoundedRectangle(cornerRadius: 10))
         .task(id: url) {
             let cacheKey = url.path as NSString
             if let cached = LibraryThumbnailCache.images.object(forKey: cacheKey) {
@@ -1930,6 +1970,15 @@ private extension LibraryView {
         } else {
             selectedMediaForPhotos.insert(url)
         }
+    }
+
+    func deleteSelectedMedia() {
+        let urls = Array(selectedMediaForPhotos)
+        guard !urls.isEmpty else { return }
+        for url in urls { store.remove(url) }
+        selectedMediaForPhotos.removeAll()
+        isSelectingMediaForPhotos = false
+        shareSaveError = nil
     }
 
     func saveMediaToPhotos(_ url: URL) {
