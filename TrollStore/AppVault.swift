@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct AppVaultItem: Identifiable, Codable, Equatable {
     var id: UUID
+    var anonymousID: String?
     var name: String
     var bundleIdentifier: String
     var launchURL: String
@@ -16,6 +17,7 @@ struct AppVaultItem: Identifiable, Codable, Equatable {
 
     init(id: UUID = UUID(), name: String, bundleIdentifier: String = "", launchURL: String = "", symbol: String = "app.fill", userData: String = "", appStoreURL: String? = nil, websiteURL: String? = nil, sourceFileName: String? = nil) {
         self.id = id
+        self.anonymousID = UUID().uuidString
         self.name = name
         self.bundleIdentifier = bundleIdentifier
         self.launchURL = launchURL
@@ -233,6 +235,9 @@ struct VaultAppDataSheet: View {
                         Text(app.name).font(.headline)
                         Text("Mục riêng trong Troll Store VIP")
                             .font(.caption).foregroundStyle(.secondary)
+                        Text("Mã ẩn danh: \(String((app.anonymousID ?? app.id.uuidString).prefix(12)))")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.tertiary)
                     }
                 }
                 Text("Dữ liệu ghi chú riêng").font(.headline)
