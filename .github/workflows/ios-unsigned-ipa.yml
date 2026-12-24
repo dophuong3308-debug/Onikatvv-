@@ -34,15 +34,16 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: xcode-27
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Xcode
+      - name: Verify latest Xcode 27 toolchain
         run: |
-          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          set -euo pipefail
           xcodebuild -version
+          xcodebuild -version | grep -q '^Xcode 27\.'
 
       - name: Install XcodeGen
         run: brew install xcodegen
