@@ -367,7 +367,8 @@ private struct IntroAgreementView: View {
         }
     }
 }
-\nprivate final class IntroSoundtrack {
+
+private final class IntroSoundtrack {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
 
