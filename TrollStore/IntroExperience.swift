@@ -445,6 +445,34 @@ private struct IntroAgreementView: View {
                             isVietnamese ? "Tên Troll Store VIP, biểu tượng, giao diện và mã nguồn thuộc quyền của chủ sở hữu tương ứng. Tên thương hiệu, phần mềm và nội dung của bên thứ ba vẫn thuộc chủ sở hữu của chúng. Bạn chỉ được tải lên, lưu trữ hoặc chia sẻ nội dung mà bạn có quyền sử dụng." : "The Troll Store VIP name, icons, interface and source code remain the property of their respective owners. Third-party names, software and content remain the property of their owners. Upload, store or share only content you are authorized to use.")
                         agreementSection(isVietnamese ? "6. Dịch vụ bên thứ ba và cập nhật" : "6. Third-party services and updates",
                             isVietnamese ? "Các trang web, dịch vụ đăng nhập, lưu trữ hoặc chia sẻ được tích hợp có thể có điều khoản và chính sách riêng. Troll Store VIP có thể cập nhật tính năng hoặc nội dung thỏa thuận khi ứng dụng thay đổi; phiên bản mới sẽ hiển thị nội dung cập nhật để bạn xem lại." : "Integrated websites, sign-in, storage or sharing providers may have their own terms and policies. Troll Store VIP may update features or these terms as the app changes; updated text will be presented for review.")
+                        agreementSection(isVietnamese ? "7. Quyền đối với nội dung do người dùng cung cấp" : "7. User-provided content",
+                            isVietnamese ? "Bạn giữ trách nhiệm đối với ảnh, video, âm thanh, tài liệu, ứng dụng và những dữ liệu do bạn lựa chọn nhập vào hoặc tạo ra bằng ứng dụng. Khi sử dụng chức năng xem trước, chuyển đổi, nén, giải nén, sao lưu hoặc chia sẻ, hãy kiểm tra kỹ tệp đích và người nhận. Ứng dụng không tự xác minh rằng bạn có giấy phép hoặc sự cho phép cần thiết đối với mọi nội dung." : "You remain responsible for photos, videos, audio, documents, apps and other data that you import or create with the app. When previewing, converting, compressing, extracting, backing up or sharing, verify the destination file and recipient. The app does not independently verify that you have all required licenses or permissions for every item.")
+                        agreementSection(isVietnamese ? "8. Lưu trữ, sao lưu và xóa dữ liệu" : "8. Storage, backup and deletion",
+                            isVietnamese ? "Dung lượng hiển thị trong giao diện có thể chỉ là thông tin mô phỏng hoặc giới hạn giao diện, không phải cam kết về dung lượng máy chủ trực tuyến. Dữ liệu lưu cục bộ có thể bị mất khi bạn xóa ứng dụng, đặt lại thiết bị hoặc gặp sự cố lưu trữ. Bạn nên tự sao lưu dữ liệu quan trọng và kiểm tra bản sao lưu trước khi xóa bản gốc. Việc xóa tệp trong thư viện có thể không xóa bản sao mà bạn đã xuất hoặc chia sẻ sang nơi khác." : "Storage figures shown in the interface may be simulated or represent interface limits, not a promise of online server capacity. Local data may be lost if you delete the app, reset the device or experience storage failure. Back up important data and verify backups before deleting originals. Deleting a library item may not delete copies previously exported or shared elsewhere.")
+                        agreementSection(isVietnamese ? "9. An toàn tài khoản và thiết bị" : "9. Account and device security",
+                            isVietnamese ? "Bạn có trách nhiệm bảo vệ thiết bị, mã khóa, thông tin đăng nhập và phương thức xác thực của mình. Chỉ cấp quyền truy cập cần thiết cho chức năng bạn muốn sử dụng. Không chia sẻ mã xác minh hoặc thông tin đăng nhập cho người khác. Nếu nghi ngờ tài khoản hoặc thiết bị bị truy cập trái phép, hãy sử dụng công cụ bảo mật của nhà cung cấp liên quan để bảo vệ tài khoản." : "You are responsible for protecting your device, passcode, sign-in details and authentication methods. Grant only the permissions needed for the feature you choose to use. Do not share verification codes or credentials. If you suspect unauthorized access to an account or device, use the relevant provider's security tools to protect it.")
+                        agreementSection(isVietnamese ? "10. Thay đổi điều khoản và liên hệ" : "10. Changes to these terms and contact",
+                            isVietnamese ? "Thỏa thuận có thể được cập nhật khi tính năng, yêu cầu kỹ thuật hoặc quy định áp dụng thay đổi. Khi phiên bản điều khoản thay đổi, ứng dụng sẽ yêu cầu bạn xem lại và xác nhận trước khi tiếp tục sử dụng. Nếu có câu hỏi về nội dung thỏa thuận, hãy liên hệ qua kênh hỗ trợ chính thức được công bố cùng bản phát hành ứng dụng. Không có địa chỉ hỗ trợ cụ thể nào được giả định trong văn bản này." : "These terms may be updated when features, technical requirements or applicable rules change. When the agreement version changes, the app will ask you to review and accept it before continuing. For questions, use the official support channel published with the app release. No specific support address is assumed in this document.")
+                        Rectangle().fill(.white.opacity(0.22)).frame(height: 1).padding(.vertical, 8)
+                        VStack(spacing: 5) {
+                            Text("TROLL STORE VIP")
+                                .font(.headline.weight(.black))
+                                .tracking(2)
+                                .foregroundStyle(.white)
+                            Text("Copyright © 2026 Troll Store VIP. All rights reserved.")
+                                .font(.caption2)
+                                .foregroundStyle(.white.opacity(0.72))
+                                .multilineTextAlignment(.center)
+                            Text(isVietnamese ? "Mọi nhãn hiệu và nội dung của bên thứ ba thuộc về chủ sở hữu tương ứng." : "All third-party trademarks and content belong to their respective owners.")
+                                .font(.caption2)
+                                .foregroundStyle(.white.opacity(0.60))
+                                .multilineTextAlignment(.center)
+                            Text(isVietnamese ? "Phiên bản thỏa thuận: 2026-12-25.1" : "Agreement version: 2026-12-25.1")
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.cyan)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
                         Text(isVietnamese ? "Nếu bạn chưa đủ tuổi thành niên, hãy nhờ cha mẹ hoặc người giám hộ đọc và đồng ý cùng bạn trước khi tiếp tục." : "If you are under the age of majority, ask a parent or guardian to read and agree with you before continuing.")
                             .font(.footnote.bold())
                             .foregroundStyle(.yellow)
