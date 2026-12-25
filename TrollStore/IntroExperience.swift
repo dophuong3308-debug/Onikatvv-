@@ -153,6 +153,72 @@ private struct IntroLanguageView: View {
     }
 }
 
+private struct IntroMascot: View {
+    let sceneSymbol: String
+    @State private var bob = false
+    @State private var waving = false
+    @State private var blink = false
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(RadialGradient(colors: [.cyan.opacity(0.22), .clear], center: .center, startRadius: 24, endRadius: 105))
+                .frame(width: 210, height: 210)
+            VStack(spacing: 0) {
+                Capsule().fill(Color.cyan).frame(width: 7, height: 18)
+                    .overlay(alignment: .top) {
+                        Circle().fill(Color.yellow).frame(width: 13, height: 13).offset(y: -6)
+                    }
+                ZStack {
+                    RoundedRectangle(cornerRadius: 34, style: .continuous)
+                        .fill(LinearGradient(colors: [Color(red: 0.25, green: 0.92, blue: 1), Color(red: 0.08, green: 0.38, blue: 0.82)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: 126, height: 108)
+                        .overlay(RoundedRectangle(cornerRadius: 34).stroke(.white.opacity(0.85), lineWidth: 2))
+                        .shadow(color: .cyan.opacity(0.55), radius: 18, y: 7)
+                    VStack(spacing: 12) {
+                        HStack(spacing: 23) {
+                            Capsule().fill(.white).frame(width: 13, height: blink ? 3 : 17)
+                            Capsule().fill(.white).frame(width: 13, height: blink ? 3 : 17)
+                        }
+                        Capsule().fill(Color.black.opacity(0.68)).frame(width: 34, height: 7)
+                    }
+                    Image(systemName: "crown.fill")
+                        .font(.system(size: 19, weight: .black))
+                        .foregroundStyle(.yellow)
+                        .offset(y: -62)
+                }
+                HStack(spacing: 64) {
+                    Capsule().fill(.cyan).frame(width: 13, height: 34).rotationEffect(.degrees(-18))
+                    Capsule().fill(.cyan).frame(width: 13, height: 34).rotationEffect(.degrees(waving ? -55 : 18))
+                }
+                .offset(y: -12)
+                HStack(spacing: 35) {
+                    Capsule().fill(.white.opacity(0.9)).frame(width: 17, height: 27)
+                    Capsule().fill(.white.opacity(0.9)).frame(width: 17, height: 27)
+                }
+                .offset(y: -12)
+            }
+            .offset(y: bob ? -7 : 5)
+            .rotationEffect(.degrees(waving ? 2 : -2))
+            Image(systemName: sceneSymbol)
+                .font(.system(size: 22, weight: .black))
+                .foregroundStyle(.white)
+                .padding(12)
+                .background(.purple.gradient, in: Circle())
+                .overlay(Circle().stroke(.white.opacity(0.8), lineWidth: 1))
+                .shadow(color: .purple.opacity(0.7), radius: 12)
+                .offset(x: 78, y: -70)
+        }
+        .onAppear {
+            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { bob = true }
+            withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) { waving = true }
+            withAnimation(.easeInOut(duration: 0.12).repeatForever(autoreverses: true).delay(2.2)) { blink = true }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Troll Store VIP animated mascot")
+    }
+}
+
 private struct AnimatedIntroPlayer: View {
     let language: IntroLanguage
     let durationMinutes: Int
@@ -225,12 +291,10 @@ private struct AnimatedIntroPlayer: View {
                         .frame(width: 250, height: 250)
                         .rotationEffect(.degrees(-90))
                     Circle().fill(.cyan.opacity(0.08)).frame(width: 205, height: 205)
-                    Image(systemName: scenes[sceneIndex].2)
-                        .font(.system(size: 78, weight: .bold))
-                        .foregroundStyle(.cyan)
-                        .shadow(color: .cyan.opacity(0.9), radius: 24)
-                        .symbolEffect(.pulse, options: .repeating)
-                        .contentTransition(.symbolEffect(.replace))
+                    IntroMascot(sceneSymbol: scenes[sceneIndex].2)
+                        .frame(width: 210, height: 210)
+                        .id(sceneIndex)
+                        .transition(.scale.combined(with: .opacity))
                 }
                 VStack(spacing: 12) {
                     Text(scenes[sceneIndex].0)
