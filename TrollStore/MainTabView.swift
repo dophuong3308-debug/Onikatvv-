@@ -25,6 +25,72 @@ private struct PickedVideoFile: Transferable {
     }
 }
 
+/// Streams the original Photos video resource to disk without loading the whole movie into RAM.
+private enum PhotosVideoResourceImporter {
+    static func importOriginalFile(for item: PhotosPickerItem) async throws -> URL {
+        guard let identifier = item.itemIdentifier,
+              let asset = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil).firstObject else {
+            throw NSError(domain: "TrollStoreLibrary", code: 41, userInfo: [
+                NSLocalizedDescriptionKey: "Không truy cập được video gốc trong Ảnh. Hãy thử chọn lại video."
+            ])
+        }
+
+        let resources = PHAssetResource.assetResources(for: asset)
+        guard let resource = resources.first(where: { $0.type == .fullSizeVideo })
+                ?? resources.first(where: { $0.type == .video }) else {
+            throw NSError(domain: "TrollStoreLibrary", code: 42, userInfo: [
+                NSLocalizedDescriptionKey: "Ảnh không cung cấp tệp video gốc cho mục đã chọn."
+            ])
+        }
+
+        let ext = URL(fileURLWithPath: resource.originalFilename).pathExtension
+        let destination = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TrollStore-Photos-\(UUID().uuidString)")
+            .appendingPathExtension(ext.isEmpty ? "mov" : ext)
+        guard FileManager.default.createFile(atPath: destination.path, contents: nil) else {
+            throw NSError(domain: "TrollStoreLibrary", code: 43, userInfo: [
+                NSLocalizedDescriptionKey: "Không thể tạo tệp tạm để nhập video."
+            ])
+        }
+
+        let handle = try FileHandle(forWritingTo: destination)
+        let options = PHAssetResourceRequestOptions()
+        options.isNetworkAccessAllowed = true
+
+        do {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                PHAssetResourceManager.default().requestData(
+                    for: resource,
+                    options: options,
+                    dataReceivedHandler: { data in
+                        do { try handle.write(contentsOf: data) }
+                        catch { continuation.resume(throwing: error) }
+                    },
+                    completionHandler: { error in
+                        if let error {
+                            continuation.resume(throwing: error)
+                        } else {
+                            continuation.resume()
+                        }
+                    }
+                )
+            }
+            try handle.close()
+            let size = (try destination.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0
+            guard size > 0 else {
+                throw NSError(domain: "TrollStoreLibrary", code: 44, userInfo: [
+                    NSLocalizedDescriptionKey: "Video tải về bị rỗng."
+                ])
+            }
+            return destination
+        } catch {
+            try? handle.close()
+            try? FileManager.default.removeItem(at: destination)
+            throw error
+        }
+    }
+}
+
 private enum StoreTab: String, CaseIterable {
     case library = "Thư viện"
     case beta = "BETA"
@@ -1018,13 +1084,10 @@ private struct LibraryView: View {
                     var failures: [String] = []
                     for item in items {
                         do {
-                            guard let importedVideo = try await item.loadTransferable(type: PickedVideoFile.self) else {
-                                throw NSError(domain: "TrollStoreLibrary", code: 4, userInfo: [NSLocalizedDescriptionKey: "Không đọc được tệp video gốc từ Photos."])
-                            }
-                            defer { try? FileManager.default.removeItem(at: importedVideo.url) }
-                            // Copy the complete movie container into the app library;
-                            // do not re-encode it or extract only its video track.
-                            try store.importFiles([importedVideo.url])
+                            let importedURL = try await PhotosVideoResourceImporter.importOriginalFile(for: item)
+                            defer { try? FileManager.default.removeItem(at: importedURL) }
+                            // Copy the original movie container, preserving its audio/video tracks.
+                            try store.importFiles([importedURL])
                             savedCount += 1
                         } catch {
                             failures.append(error.localizedDescription)
