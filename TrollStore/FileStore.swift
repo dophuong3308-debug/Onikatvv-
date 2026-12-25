@@ -120,6 +120,114 @@ final class FileStore: ObservableObject {
         }
     }
 
+    /// Extracts regular files from a TAR archive into TrollStoreLibrary.
+    /// Reads in bounded chunks so large video archives are not loaded into memory.
+    func extractTAR(_ archiveURL: URL) throws -> [URL] {
+        let hasAccess = archiveURL.startAccessingSecurityScopedResource()
+        defer { if hasAccess { archiveURL.stopAccessingSecurityScopedResource() } }
+
+        let input = try FileHandle(forReadingFrom: archiveURL)
+        defer { try? input.close() }
+        let directory = try libraryDirectory()
+        var extracted: [URL] = []
+
+        func readExact(_ count: Int) throws -> Data {
+            var result = Data()
+            while result.count < count {
+                let part = try input.read(upToCount: count - result.count) ?? Data()
+                if part.isEmpty { break }
+                result.append(part)
+            }
+            guard result.count == count else {
+                throw libraryError("Tệp TAR bị cắt hoặc không hợp lệ.")
+            }
+            return result
+        }
+
+        func octalValue(_ data: Data, _ range: Range<Int>) throws -> Int64 {
+            let bytes = data[range]
+            let text = String(decoding: bytes, as: UTF8.self)
+                .trimmingCharacters(in: CharacterSet(charactersIn: " \0"))
+            guard !text.isEmpty else { return 0 }
+            guard let value = Int64(text, radix: 8), value >= 0 else {
+                throw libraryError("Tiêu đề TAR có kích thước không hợp lệ.")
+            }
+            return value
+        }
+
+        do {
+            while true {
+                guard let header = try input.read(upToCount: 512), header.count == 512 else { break }
+                if header.allSatisfy({ $0 == 0 }) { break }
+
+                let nameBytes = header[0..<100].prefix { $0 != 0 }
+                let name = String(decoding: nameBytes, as: UTF8.self)
+                let prefixBytes = header[345..<500].prefix { $0 != 0 }
+                let prefix = String(decoding: prefixBytes, as: UTF8.self)
+                let relativeName = prefix.isEmpty ? name : prefix + "/" + name
+                let size = try octalValue(header, 124..<136)
+                let type = header[156]
+                guard size <= Int64.max - 511 else {
+                    throw libraryError("Kích thước mục trong TAR vượt giới hạn.")
+                }
+
+                let isRegularFile = type == 0 || type == 48
+                if isRegularFile {
+                    let safeComponents = relativeName.split(separator: "/").filter {
+                        $0 != "." && $0 != ".."
+                    }
+                    guard !safeComponents.isEmpty,
+                          !relativeName.hasPrefix("/"),
+                          safeComponents.count == relativeName.split(separator: "/").count else {
+                        throw libraryError("TAR chứa đường dẫn không an toàn; đã dừng giải nén.")
+                    }
+                    let safeName = safeComponents.joined(separator: "_")
+                    let proposed = directory.appendingPathComponent(safeName)
+                    let destination = uniqueDestination(for: proposed, in: directory)
+                    guard fileManager.createFile(atPath: destination.path, contents: nil) else {
+                        throw libraryError("Không thể tạo tệp khi giải nén TAR.")
+                    }
+
+                    do {
+                        let output = try FileHandle(forWritingTo: destination)
+                        defer { try? output.close() }
+                        var remaining = size
+                        while remaining > 0 {
+                            let amount = Int(min(remaining, 1024 * 1024))
+                            let chunk = try readExact(amount)
+                            try output.write(contentsOf: chunk)
+                            remaining -= Int64(chunk.count)
+                        }
+                        let actual = Int64((try destination.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0)
+                        guard actual == size else {
+                            throw libraryError("Tệp giải nén chưa đầy đủ.")
+                        }
+                        extracted.append(destination)
+                    } catch {
+                        try? fileManager.removeItem(at: destination)
+                        throw error
+                    }
+                } else {
+                    var remaining = size
+                    while remaining > 0 {
+                        let amount = Int(min(remaining, 1024 * 1024))
+                        _ = try readExact(amount)
+                        remaining -= Int64(amount)
+                    }
+                }
+
+                let padding = (512 - (size % 512)) % 512
+                if padding > 0 { _ = try readExact(Int(padding)) }
+            }
+            reload()
+            return extracted
+        } catch {
+            extracted.forEach { try? fileManager.removeItem(at: $0) }
+            reload()
+            throw error
+        }
+    }
+
     func saveImage(data: Data, preferredName: String) throws -> URL {
         guard !data.isEmpty else { throw libraryError("Ảnh trống hoặc không đọc được.") }
         let directory = try libraryDirectory()
