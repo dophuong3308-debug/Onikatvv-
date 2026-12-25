@@ -39,14 +39,34 @@ private final class PhotosImportWriteState: @unchecked Sendable {
     }
 }
 
+/// Fallback for picker items that do not expose a PHAsset local identifier.
+private struct PickedVideoFile: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .movie) { received in
+            let source = received.file
+            let ext = source.pathExtension.isEmpty ? "mov" : source.pathExtension
+            let destination = FileManager.default.temporaryDirectory
+                .appendingPathComponent("TrollStore-Picker-\\(UUID().uuidString)")
+                .appendingPathExtension(ext)
+            try FileManager.default.copyItem(at: source, to: destination)
+            return PickedVideoFile(url: destination)
+        }
+    }
+}
+
 /// Streams the original Photos video resource to disk without loading the whole movie into RAM.
 private enum PhotosVideoResourceImporter {
     static func importOriginalFile(for item: PhotosPickerItem) async throws -> URL {
         guard let identifier = item.itemIdentifier,
               let asset = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil).firstObject else {
-            throw NSError(domain: "TrollStoreLibrary", code: 41, userInfo: [
-                NSLocalizedDescriptionKey: "Không truy cập được video gốc trong Ảnh. Hãy thử chọn lại video."
-            ])
+            guard let picked = try await item.loadTransferable(type: PickedVideoFile.self) else {
+                throw NSError(domain: "TrollStoreLibrary", code: 41, userInfo: [
+                    NSLocalizedDescriptionKey: "Mục đã chọn không cung cấp tệp video tương thích. Hãy thử chọn lại video."
+                ])
+            }
+            return picked.url
         }
 
         let resources = PHAssetResource.assetResources(for: asset)
