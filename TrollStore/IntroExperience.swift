@@ -9,7 +9,7 @@ private enum IntroLanguage: String, CaseIterable, Identifiable {
 }
 
 private enum IntroStage {
-    case splash, language, playing
+    case splash, language, playing, agreement
 }
 
 struct IntroExperienceGate<Content: View>: View {
@@ -42,6 +42,10 @@ struct IntroExperienceGate<Content: View>: View {
                     }
                 case .playing:
                     AnimatedIntroPlayer(language: language, durationMinutes: durationMinutes) {
+                        withAnimation(.easeInOut(duration: 0.4)) { stage = .agreement }
+                    }
+                case .agreement:
+                    IntroAgreementView(language: language) {
                         hasCompletedIntro = true
                     }
                 }
@@ -120,7 +124,7 @@ private struct IntroLanguageView: View {
                     }
                     .pickerStyle(.menu)
                     .tint(.white)
-                    Text("Video dài tối thiểu 2 phút, có thể chọn đến 1 giờ. Bạn luôn có thể bỏ qua ngay khi muốn.")
+                    Text("Bạn cần xem ít nhất 2 phút 30 giây trước khi nút Bỏ qua được kích hoạt. Nếu phim kết thúc trước thời điểm đó, ứng dụng sẽ chuyển sang thỏa thuận dịch vụ.")
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.62))
                 }
@@ -156,24 +160,30 @@ private struct AnimatedIntroPlayer: View {
     private var totalSeconds: Int { durationMinutes * 60 }
     private var progress: Double { min(Double(elapsedSeconds) / Double(totalSeconds), 1) }
 
+    private var canSkip: Bool { elapsedSeconds >= 150 }
+
     private var scenes: [(String, String, String)] {
         if language == .vietnamese {
             return [
-                ("Tất cả trong một", "Một không gian tập trung cho thư viện và công cụ của bạn.", "square.stack.3d.up.fill"),
-                ("Quản lý tệp", "Sắp xếp IPA, TIPA, ZIP và TAR trong thư viện.", "doc.zipper"),
-                ("Thư viện đa phương tiện", "Quản lý ảnh, video và âm thanh do bạn thêm vào.", "play.rectangle.on.rectangle"),
-                ("Cloud và kết nối", "Truy cập các tính năng kết nối được cấu hình trong ứng dụng.", "cloud.fill"),
-                ("Không gian cá nhân", "Khám phá các khu vực và công cụ trong giao diện Troll Store VIP.", "sparkles"),
-                ("Bắt đầu trải nghiệm", "Bạn có thể bỏ qua video bất cứ lúc nào để vào ứng dụng.", "bolt.fill")
+                ("Mê cung bí ẩn", "Nhân vật hoạt hình 3D bước vào mê cung đầu tiên và tìm đường qua những lối rẽ phát sáng.", "point.topleft.down.to.point.bottomright.curvepath"),
+                ("Cánh cửa Disco", "Một cánh cửa kỳ ảo mở ra sân khấu Disco rực sáng, nơi nhân vật hòa mình vào âm nhạc.", "music.note"),
+                ("Khu rừng lạ", "Rời sân khấu, nhân vật đi sâu vào khu rừng huyền ảo và tìm lối thoát.", "tree.fill"),
+                ("Mê cung thứ hai", "Nhân vật khám phá mê cung trong rừng và lần theo ánh sáng dẫn đến lối ra.", "signpost.right.fill"),
+                ("Cánh cửa cuối cùng", "Cánh cửa cuối mở ra, đưa nhân vật rời khỏi khu rừng.", "door.left.hand.open"),
+                ("Du hành vũ trụ", "Máy quay theo nhân vật bay qua các vì sao, tinh vân và những hành tinh xa xôi.", "sparkles"),
+                ("Troll Store VIP", "Trong không gian vũ trụ, nhân vật giới thiệu thư viện, quản lý tệp và các khu vực của ứng dụng.", "square.stack.3d.up.fill"),
+                ("Tên ứng dụng xuất hiện", "Logo TROLL STORE VIP bừng sáng trong hiệu ứng kết thúc, trước khi chuyển sang thỏa thuận dịch vụ.", "crown.fill")
             ]
         }
         return [
-            ("Everything in one place", "A focused home for your library and app tools.", "square.stack.3d.up.fill"),
-            ("File management", "Organize IPA, TIPA, ZIP and TAR files in your library.", "doc.zipper"),
-            ("Media library", "Manage photos, videos and audio that you add.", "play.rectangle.on.rectangle"),
-            ("Cloud and connectivity", "Explore connection features configured in the app.", "cloud.fill"),
-            ("Your workspace", "Discover the areas and tools inside Troll Store VIP.", "sparkles"),
-            ("Ready to explore", "You can skip the introduction at any time and enter the app.", "bolt.fill")
+            ("The first maze", "The animated character enters a glowing maze and searches for the way through.", "point.topleft.down.to.point.bottomright.curvepath"),
+            ("The Disco door", "A mysterious door opens onto a bright disco stage filled with music.", "music.note"),
+            ("The forest", "After the dance, the character wanders into an enchanted forest.", "tree.fill"),
+            ("The second maze", "A new maze appears among the trees, leading toward a final exit.", "signpost.right.fill"),
+            ("The final door", "The character opens the last door and leaves the forest behind.", "door.left.hand.open"),
+            ("Journey through space", "The camera follows the character past stars, nebulae and distant planets.", "sparkles"),
+            ("Troll Store VIP", "In space, the character introduces the app library, file tools and main areas.", "square.stack.3d.up.fill"),
+            ("App name reveal", "The TROLL STORE VIP logo shines into view before the service agreement.", "crown.fill")
         ]
     }
 
@@ -193,12 +203,14 @@ private struct AnimatedIntroPlayer: View {
                             Image(systemName: "forward.end.fill")
                         }
                         .font(.subheadline.bold())
-                        .foregroundStyle(.white)
+                        .foregroundStyle(canSkip ? .white : .white.opacity(0.42))
                         .padding(.horizontal, 15)
                         .padding(.vertical, 9)
-                        .background(.white.opacity(0.16), in: Capsule())
-                        .overlay(Capsule().stroke(.white.opacity(0.35), lineWidth: 1))
+                        .background(.white.opacity(canSkip ? 0.16 : 0.06), in: Capsule())
+                        .overlay(Capsule().stroke(.white.opacity(canSkip ? 0.35 : 0.12), lineWidth: 1))
                     }
+                    .disabled(!canSkip)
+                    .accessibilityHint(canSkip ? (language == .vietnamese ? "Bỏ qua phim và xem thỏa thuận dịch vụ" : "Skip the film and view the service agreement") : (language == .vietnamese ? "Có thể bỏ qua sau 2 phút 30 giây" : "Available after 2 minutes 30 seconds"))
                 }
                 Spacer()
                 ZStack {
@@ -288,6 +300,7 @@ private struct AnimatedIntroPlayer: View {
     }
 
     private func finish() {
+        guard canSkip || elapsedSeconds >= totalSeconds else { return }
         stop()
         onFinish()
     }
