@@ -843,6 +843,20 @@ private struct LibraryView: View {
                                     } label: {
                                         Label("Lưu vào Tệp", systemImage: "folder.badge.plus")
                                     }
+                                    if url.pathExtension.lowercased() == "tar" {
+                                        Button {
+                                            do {
+                                                let extracted = try store.extractTAR(url)
+                                                errorMessage = extracted.isEmpty
+                                                    ? "Không tìm thấy tệp thông thường trong TAR."
+                                                    : "Đã giải nén \(extracted.count) tệp vào Thư viện."
+                                            } catch {
+                                                errorMessage = "Không thể giải nén TAR: \(error.localizedDescription)"
+                                            }
+                                        } label: {
+                                            Label("Giải nén vào Thư viện", systemImage: "archivebox")
+                                        }
+                                    }
                                     if isPhotoFile(url) || isVideoFile(url) {
                                         Button {
                                             saveMediaToPhotos(url)
@@ -883,6 +897,14 @@ private struct LibraryView: View {
                 Button("Đóng", role: .cancel) { shareSaveError = nil }
             } message: {
                 Text(shareSaveError ?? "Đã xảy ra lỗi.")
+            }
+            .alert("Kết quả giải nén", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("Đóng", role: .cancel) { errorMessage = nil }
+            } message: {
+                Text(errorMessage ?? "Đã xảy ra lỗi.")
             }
             .sheet(isPresented: $showingAddVaultApp) {
                 AddVaultAppSheet { name, bundleID, launchURL, appStoreURL, websiteURL, sourceFileName in
