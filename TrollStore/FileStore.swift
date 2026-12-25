@@ -63,6 +63,91 @@ final class FileStore: ObservableObject {
         }
     }
 
+    /// Moves a picker-created temporary video into the library without making a second full-size copy.
+    /// Both locations are inside this app container, so this is normally a same-volume rename.
+    func moveImportedFileAsync(from source: URL) async throws -> URL {
+        let directory = try libraryDirectory()
+        let destination = uniqueDestination(for: source, in: directory)
+        let savedURL = try await Task.detached(priority: .utility) { () throws -> URL in
+            let manager = FileManager.default
+            guard source.isFileURL, manager.fileExists(atPath: source.path) else {
+                throw NSError(domain: "TrollStoreLibrary", code: 31, userInfo: [
+                    NSLocalizedDescriptionKey: "Không tìm thấy video tạm để lưu."
+                ])
+            }
+            let expectedSize = Int64((try source.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0)
+            guard expectedSize > 0 else {
+                throw NSError(domain: "TrollStoreLibrary", code: 32, userInfo: [
+                    NSLocalizedDescriptionKey: "Video trống hoặc không đọc được."
+                ])
+            }
+            try manager.moveItem(at: source, to: destination)
+            let actualSize = Int64((try destination.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0)
+            guard actualSize == expectedSize else {
+                try? manager.removeItem(at: destination)
+                throw NSError(domain: "TrollStoreLibrary", code: 33, userInfo: [
+                    NSLocalizedDescriptionKey: "Video được chuyển chưa đầy đủ; tệp chưa được thêm vào thư viện."
+                ])
+            }
+            return destination
+        }.value
+        reload()
+        return savedURL
+    }
+
+    /// Copies external files off the main actor, one at a time, to keep peak memory and I/O bounded.
+    func importFilesAsync(_ urls: [URL]) async throws {
+        let directory = try libraryDirectory()
+        try await Task.detached(priority: .utility) {
+            let manager = FileManager.default
+            func nextDestination(for source: URL) -> URL {
+                let originalName = source.lastPathComponent
+                var candidate = directory.appendingPathComponent(originalName)
+                guard manager.fileExists(atPath: candidate.path) else { return candidate }
+                let base = source.deletingPathExtension().lastPathComponent
+                let ext = source.pathExtension
+                var index = 2
+                repeat {
+                    let name = ext.isEmpty ? "\(base) (\(index))" : "\(base) (\(index)).\(ext)"
+                    candidate = directory.appendingPathComponent(name)
+                    index += 1
+                } while manager.fileExists(atPath: candidate.path)
+                return candidate
+            }
+
+            for source in urls {
+                let hasAccess = source.startAccessingSecurityScopedResource()
+                defer { if hasAccess { source.stopAccessingSecurityScopedResource() } }
+
+                let expectedSize = Int64((try source.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0)
+                let root = URL(fileURLWithPath: NSHomeDirectory())
+                let free = Int64((try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0)
+                let reserve: Int64 = 32 * 1024 * 1024
+                if expectedSize > 0 && free > 0 && expectedSize > max(0, free - reserve) {
+                    throw NSError(domain: "TrollStoreLibrary", code: 20, userInfo: [
+                        NSLocalizedDescriptionKey: "Không đủ dung lượng iPhone để lưu video/tệp này. Hãy giải phóng bộ nhớ rồi thử lại."
+                    ])
+                }
+
+                let destination = nextDestination(for: source)
+                do {
+                    try manager.copyItem(at: source, to: destination)
+                    let copiedSize = Int64((try destination.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0)
+                    if expectedSize > 0 && copiedSize != expectedSize {
+                        try? manager.removeItem(at: destination)
+                        throw NSError(domain: "TrollStoreLibrary", code: 21, userInfo: [
+                            NSLocalizedDescriptionKey: "Tệp sao chép chưa đầy đủ. Video chưa được thêm vào thư viện."
+                        ])
+                    }
+                } catch {
+                    try? manager.removeItem(at: destination)
+                    throw error
+                }
+            }
+        }.value
+        reload()
+    }
+
     func archiveVideoAsTAR(_ videoURL: URL) throws -> URL {
         let directory = try libraryDirectory()
         let hasAccess = videoURL.startAccessingSecurityScopedResource()
