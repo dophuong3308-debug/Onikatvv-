@@ -120,6 +120,7 @@ private enum PhotosVideoResourceImporter {
 }
 
 private enum StoreTab: String, CaseIterable {
+    case hub = "Super Hub"
     case library = "Thư viện"
     case beta = "BETA"
     case admin = "VIP Admin"
@@ -133,6 +134,7 @@ private enum StoreTab: String, CaseIterable {
 
     var symbol: String {
         switch self {
+        case .hub: return "square.grid.3x3.fill"
         case .library: return "square.stack.3d.up"
         case .beta: return "crown"
         case .admin: return "lock.shield"
@@ -216,6 +218,9 @@ struct MainTabView: View {
                 .padding(.bottom, 10)
 
                 TabView(selection: $selection) {
+                    SuperSmartHubView()
+                        .tabItem { Label(StoreTab.hub.rawValue, systemImage: StoreTab.hub.symbol) }
+                        .tag(StoreTab.hub)
                     LibraryView()
                         .environmentObject(api)
                         .tabItem { Label(StoreTab.library.rawValue, systemImage: StoreTab.library.symbol) }
