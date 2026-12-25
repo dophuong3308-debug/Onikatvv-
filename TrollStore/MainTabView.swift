@@ -1550,7 +1550,7 @@ private struct CloudView: View {
                                 throw NSError(domain: "TrollStoreLibrary", code: 51, userInfo: [NSLocalizedDescriptionKey: "Không đọc được ảnh đã chọn."])
                             }
                             let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-                            _ = try localStore.saveImage(data: data, preferredName: "Photo-\\(UUID().uuidString).\\(ext)")
+                            _ = try localStore.saveImage(data: data, preferredName: "Photo-\(UUID().uuidString).\(ext)")
                             saved += 1
                         } catch { failures.append(error.localizedDescription) }
                     }
