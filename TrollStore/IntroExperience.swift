@@ -131,7 +131,7 @@ private struct IntroLanguageView: View {
                     }
                     .pickerStyle(.menu)
                     .tint(.white)
-                    Text("Bạn cần xem ít nhất 2 phút 30 giây trước khi nút Bỏ qua được kích hoạt. Nếu phim kết thúc trước thời điểm đó, ứng dụng sẽ chuyển sang thỏa thuận dịch vụ.")
+                    Text("Phim giới thiệu mặc định 2 phút. Bạn có thể chọn từ 2 phút đến 1 giờ và nhấn Bỏ qua bất cứ lúc nào. Khi phim kết thúc hoặc bạn nhấn Bỏ qua, ứng dụng sẽ chuyển thẳng đến Thỏa thuận dịch vụ.")
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.62))
                 }
