@@ -726,6 +726,14 @@ private struct LibraryView: View {
                     }
                 }
 
+                Section("Kho lưu trữ video") {
+                    LabeledContent("Dung lượng thư viện", value: ByteCountFormatter.string(fromByteCount: store.libraryUsageBytes, countStyle: .file))
+                    LabeledContent("Bộ nhớ iPhone còn trống", value: ByteCountFormatter.string(fromByteCount: store.availableDeviceBytes, countStyle: .file))
+                    Text("Video trực tiếp được lưu nguyên tệp trong TrollStoreLibrary. Có thể đóng gói video thành TAR để chia sẻ hoặc giải nén; tệp TAR không làm giảm dung lượng video.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("Video đã lưu") {
                     if videoFiles.isEmpty {
                         Text("Chưa có video. Nhấn nút video ở phía trên để chọn nhiều video từ Photos.")
@@ -771,6 +779,17 @@ private struct LibraryView: View {
                                         saveMediaToPhotos(url)
                                     } label: {
                                         Label("Lưu video vào Ảnh", systemImage: "photo.badge.arrow.down")
+                                    }
+                                    Button {
+                                        do {
+                                            let archiveURL = try store.archiveVideoAsTAR(url)
+                                            shareFile = ShareableFile(url: archiveURL)
+                                            errorMessage = nil
+                                        } catch {
+                                            errorMessage = "Không thể đóng gói video: \(error.localizedDescription)"
+                                        }
+                                    } label: {
+                                        Label("Đóng gói video thành TAR", systemImage: "archivebox")
                                     }
                                     Button(role: .destructive) {
                                         store.remove(url)
