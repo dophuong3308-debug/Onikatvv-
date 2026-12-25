@@ -1292,6 +1292,8 @@ private struct CloudView: View {
 
     @StateObject private var localStore = FileStore()
     @State private var showingImporter = false
+    @State private var selectedPhotoItems: [PhotosPickerItem] = []
+    @State private var selectedVideoItems: [PhotosPickerItem] = []
     @State private var selectedFiles: Set<URL> = []
     @State private var isSelecting = false
     @State private var shareFile: ShareableFile?
@@ -1337,8 +1339,14 @@ private struct CloudView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 50, matching: .images, photoLibrary: .shared()) {
+                        Label("Chọn ảnh từ Photos", systemImage: "photo.badge.plus")
+                    }
+                    PhotosPicker(selection: $selectedVideoItems, maxSelectionCount: nil, matching: .videos, photoLibrary: .shared()) {
+                        Label("Chọn nhiều video từ Photos", systemImage: "video.badge.plus")
+                    }
                     Button { showingImporter = true } label: {
-                        Label("Thêm ảnh / video / tệp", systemImage: "plus.circle.fill")
+                        Label("Nhập ảnh / video / tệp từ ứng dụng Tệp", systemImage: "plus.circle.fill")
                     }
                     Button {
                         localStore.reload()
@@ -1530,6 +1538,42 @@ private struct CloudView: View {
             .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
                 localStore.reload()
                 status = "Đã làm mới dung lượng và danh sách."
+            }
+            .onChange(of: selectedPhotoItems) { items in
+                guard !items.isEmpty else { return }
+                Task {
+                    var saved = 0
+                    var failures: [String] = []
+                    for item in items {
+                        do {
+                            guard let data = try await item.loadTransferable(type: Data.self) else {
+                                throw NSError(domain: "TrollStoreLibrary", code: 51, userInfo: [NSLocalizedDescriptionKey: "Không đọc được ảnh đã chọn."])
+                            }
+                            let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+                            _ = try localStore.saveImage(data: data, preferredName: "Photo-\\(UUID().uuidString).\\(ext)")
+                            saved += 1
+                        } catch { failures.append(error.localizedDescription) }
+                    }
+                    selectedPhotoItems = []
+                    status = failures.isEmpty ? "Đã lưu \(saved) ảnh vào kho dùng chung." : "Đã lưu \(saved)/\(items.count) ảnh. Lỗi: \(failures.first ?? "Không rõ nguyên nhân")"
+                }
+            }
+            .onChange(of: selectedVideoItems) { items in
+                guard !items.isEmpty else { return }
+                Task {
+                    var saved = 0
+                    var failures: [String] = []
+                    for item in items {
+                        do {
+                            let tempURL = try await PhotosVideoResourceImporter.importOriginalFile(for: item)
+                            defer { try? FileManager.default.removeItem(at: tempURL) }
+                            try localStore.importFiles([tempURL])
+                            saved += 1
+                        } catch { failures.append(error.localizedDescription) }
+                    }
+                    selectedVideoItems = []
+                    status = failures.isEmpty ? "Đã lưu \(saved) video gốc vào kho dùng chung." : "Đã lưu \(saved)/\(items.count) video. Lỗi: \(failures.first ?? "Không rõ nguyên nhân")"
+                }
             }
         }
     }
