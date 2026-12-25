@@ -1114,8 +1114,8 @@ private struct LibraryView: View {
                         do {
                             let importedURL = try await PhotosVideoResourceImporter.importOriginalFile(for: item)
                             defer { try? FileManager.default.removeItem(at: importedURL) }
-                            // Copy the original movie container, preserving its audio/video tracks.
-                            try store.importFiles([importedURL])
+                            // Move the original movie container into the library without duplicating a large file.
+                            _ = try await store.moveImportedFileAsync(from: importedURL)
                             savedCount += 1
                         } catch {
                             failures.append(error.localizedDescription)
@@ -1128,8 +1128,10 @@ private struct LibraryView: View {
             .fileImporter(isPresented: $showingAudioImporter, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls):
-                    do { try store.importFiles(urls) }
-                    catch { errorMessage = error.localizedDescription }
+                    Task {
+                        do { try await store.importFilesAsync(urls) }
+                        catch { errorMessage = error.localizedDescription }
+                    }
                 case .failure(let error):
                     errorMessage = error.localizedDescription
                 }
@@ -1137,8 +1139,10 @@ private struct LibraryView: View {
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: allowedTypes, allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls):
-                    do { try store.importFiles(urls) }
-                    catch { errorMessage = error.localizedDescription }
+                    Task {
+                        do { try await store.importFilesAsync(urls) }
+                        catch { errorMessage = error.localizedDescription }
+                    }
                 case .failure(let error):
                     errorMessage = error.localizedDescription
                 }
@@ -1505,11 +1509,13 @@ private struct CloudView: View {
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls):
-                    do {
-                        try localStore.importFiles(urls)
-                        status = "Đã nhập \(urls.count) mục. Kho tổng và Thư viện sẽ thấy cùng các tệp này."
-                    } catch {
-                        status = "Không thể nhập tệp: \(error.localizedDescription)"
+                    Task {
+                        do {
+                            try await localStore.importFilesAsync(urls)
+                            status = "Đã nhập \(urls.count) mục. Kho tổng và Thư viện sẽ thấy cùng các tệp này."
+                        } catch {
+                            status = "Không thể nhập tệp: \(error.localizedDescription)"
+                        }
                     }
                 case .failure(let error):
                     status = "Nhập tệp thất bại: \(error.localizedDescription)"
@@ -1567,7 +1573,7 @@ private struct CloudView: View {
                         do {
                             let tempURL = try await PhotosVideoResourceImporter.importOriginalFile(for: item)
                             defer { try? FileManager.default.removeItem(at: tempURL) }
-                            try localStore.importFiles([tempURL])
+                            _ = try await localStore.moveImportedFileAsync(from: tempURL)
                             saved += 1
                         } catch { failures.append(error.localizedDescription) }
                     }
