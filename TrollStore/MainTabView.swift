@@ -7,20 +7,34 @@ import UniformTypeIdentifiers
 import AVKit
 import ImageIO
 
-/// Imports the original movie file instead of asking PhotosPicker for Data,
-/// which can produce a converted representation and may omit the source audio.
-private struct PickedVideoFile: Transferable {
-    let url: URL
+private final class PhotosImportWriteState: @unchecked Sendable {
+    private let lock = NSLock()
+    private let handle: FileHandle
+    private var writeError: Error?
 
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(importedContentType: .movie) { received in
-            let source = received.file
-            let fileExtension = source.pathExtension.isEmpty ? "mov" : source.pathExtension
-            let destination = FileManager.default.temporaryDirectory
-                .appendingPathComponent("TrollStore-Import-\(UUID().uuidString)")
-                .appendingPathExtension(fileExtension)
-            try FileManager.default.copyItem(at: source, to: destination)
-            return PickedVideoFile(url: destination)
+    init(handle: FileHandle) { self.handle = handle }
+
+    func append(_ data: Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard writeError == nil else { return }
+        do { try handle.write(contentsOf: data) }
+        catch { writeError = error }
+    }
+
+    func finish(providerError: Error?, continuation: CheckedContinuation<Void, Error>) {
+        lock.lock()
+        let savedError = writeError
+        lock.unlock()
+        do { try handle.close() }
+        catch {
+            continuation.resume(throwing: savedError ?? providerError ?? error)
+            return
+        }
+        if let error = savedError ?? providerError {
+            continuation.resume(throwing: error)
+        } else {
+            continuation.resume()
         }
     }
 }
@@ -54,6 +68,7 @@ private enum PhotosVideoResourceImporter {
         }
 
         let handle = try FileHandle(forWritingTo: destination)
+        let writeState = PhotosImportWriteState(handle: handle)
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = true
 
@@ -63,19 +78,13 @@ private enum PhotosVideoResourceImporter {
                     for: resource,
                     options: options,
                     dataReceivedHandler: { data in
-                        do { try handle.write(contentsOf: data) }
-                        catch { continuation.resume(throwing: error) }
+                        writeState.append(data)
                     },
                     completionHandler: { error in
-                        if let error {
-                            continuation.resume(throwing: error)
-                        } else {
-                            continuation.resume()
-                        }
+                        writeState.finish(providerError: error, continuation: continuation)
                     }
                 )
             }
-            try handle.close()
             let size = (try destination.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0
             guard size > 0 else {
                 throw NSError(domain: "TrollStoreLibrary", code: 44, userInfo: [
@@ -84,7 +93,6 @@ private enum PhotosVideoResourceImporter {
             }
             return destination
         } catch {
-            try? handle.close()
             try? FileManager.default.removeItem(at: destination)
             throw error
         }
