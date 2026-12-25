@@ -9,11 +9,12 @@ private enum IntroLanguage: String, CaseIterable, Identifiable {
 }
 
 private enum IntroStage {
-    case splash, language, playing, agreement
+    case splash, language, playing, agreement, declined
 }
 
 struct IntroExperienceGate<Content: View>: View {
-    @AppStorage("hasCompletedIntroExperience") private var hasCompletedIntro = false
+    @AppStorage("acceptedServiceAgreementVersion") private var acceptedAgreementVersion = ""
+    private let currentAgreementVersion = "2026-12-25.1"
     @State private var stage: IntroStage = .splash
     @State private var language: IntroLanguage = .vietnamese
     @State private var durationMinutes = 2
@@ -25,7 +26,7 @@ struct IntroExperienceGate<Content: View>: View {
 
     var body: some View {
         Group {
-            if hasCompletedIntro {
+            if acceptedAgreementVersion == currentAgreementVersion {
                 content
             } else {
                 switch stage {
@@ -45,8 +46,14 @@ struct IntroExperienceGate<Content: View>: View {
                         withAnimation(.easeInOut(duration: 0.4)) { stage = .agreement }
                     }
                 case .agreement:
-                    IntroAgreementView(language: language) {
-                        hasCompletedIntro = true
+                    IntroAgreementView(language: language, onAccept: {
+                        acceptedAgreementVersion = currentAgreementVersion
+                    }, onDecline: {
+                        withAnimation(.easeInOut(duration: 0.3)) { stage = .declined }
+                    })
+                case .declined:
+                    IntroDeclinedView {
+                        withAnimation(.easeInOut(duration: 0.3)) { stage = .agreement }
                     }
                 }
             }
@@ -160,7 +167,7 @@ private struct AnimatedIntroPlayer: View {
     private var totalSeconds: Int { durationMinutes * 60 }
     private var progress: Double { min(Double(elapsedSeconds) / Double(totalSeconds), 1) }
 
-    private var canSkip: Bool { elapsedSeconds >= 150 }
+    private var canSkip: Bool { true }
 
     private var scenes: [(String, String, String)] {
         if language == .vietnamese {
@@ -203,14 +210,13 @@ private struct AnimatedIntroPlayer: View {
                             Image(systemName: "forward.end.fill")
                         }
                         .font(.subheadline.bold())
-                        .foregroundStyle(canSkip ? .white : .white.opacity(0.42))
+                        .foregroundStyle(.white)
                         .padding(.horizontal, 15)
                         .padding(.vertical, 9)
-                        .background(.white.opacity(canSkip ? 0.16 : 0.06), in: Capsule())
-                        .overlay(Capsule().stroke(.white.opacity(canSkip ? 0.35 : 0.12), lineWidth: 1))
+                        .background(.white.opacity(0.16), in: Capsule())
+                        .overlay(Capsule().stroke(.white.opacity(0.35), lineWidth: 1))
                     }
-                    .disabled(!canSkip)
-                    .accessibilityHint(canSkip ? (language == .vietnamese ? "Bỏ qua phim và xem thỏa thuận dịch vụ" : "Skip the film and view the service agreement") : (language == .vietnamese ? "Có thể bỏ qua sau 2 phút 30 giây" : "Available after 2 minutes 30 seconds"))
+                    .accessibilityHint(language == .vietnamese ? "Bỏ qua phim và chuyển đến thỏa thuận dịch vụ" : "Skip the film and continue to the service agreement")
                 }
                 Spacer()
                 ZStack {
@@ -300,7 +306,6 @@ private struct AnimatedIntroPlayer: View {
     }
 
     private func finish() {
-        guard canSkip || elapsedSeconds >= totalSeconds else { return }
         stop()
         onFinish()
     }
@@ -311,9 +316,42 @@ private struct AnimatedIntroPlayer: View {
 }
 
 
+private struct IntroDeclinedView: View {
+    let onReturn: () -> Void
+
+    var body: some View {
+        ZStack {
+            IntroBackdrop()
+            VStack(spacing: 18) {
+                Image(systemName: "hand.raised.slash.fill")
+                    .font(.system(size: 52, weight: .bold))
+                    .foregroundStyle(.orange)
+                Text("Bạn đã từ chối thỏa thuận")
+                    .font(.title2.bold())
+                    .foregroundStyle(.white)
+                Text("Bạn chưa thể vào Troll Store VIP. Hãy đóng ứng dụng nếu không muốn tiếp tục, hoặc quay lại thỏa thuận để xem và lựa chọn lại.")
+                    .font(.body)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white.opacity(0.78))
+                Button(action: onReturn) {
+                    Text("Quay lại thỏa thuận")
+                        .font(.headline.bold())
+                        .foregroundStyle(.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .background(Color.cyan, in: Capsule())
+                }
+            }
+            .padding(28)
+            .frame(maxWidth: 440)
+        }
+    }
+}
+
 private struct IntroAgreementView: View {
     let language: IntroLanguage
     let onAccept: () -> Void
+    let onDecline: () -> Void
     @State private var confirmed = false
 
     private var isVietnamese: Bool { language == .vietnamese }
@@ -368,6 +406,13 @@ private struct IntroAgreementView: View {
                         .background(confirmed ? Color.cyan : Color.gray, in: Capsule())
                 }
                 .disabled(!confirmed)
+                Button(action: onDecline) {
+                    Text(isVietnamese ? "Từ chối và thoát" : "Decline and exit")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(.white.opacity(0.9))
+                        .frame(maxWidth: 460)
+                        .padding(.vertical, 11)
+                }
             }
             .padding(20)
         }
