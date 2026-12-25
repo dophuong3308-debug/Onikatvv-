@@ -117,8 +117,8 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.publish_release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-227
-          name: Troll Store build 227
+          tag_name: build-228
+          name: Troll Store build 228
           make_latest: true
           body: |
             ![Troll Store app icon](https://raw.githubusercontent.com/dophuong3308-debug/Onikatvv-/main/TrollStore/AppIconSource.jpg)
