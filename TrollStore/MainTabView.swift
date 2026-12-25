@@ -898,14 +898,6 @@ private struct LibraryView: View {
             } message: {
                 Text(shareSaveError ?? "Đã xảy ra lỗi.")
             }
-            .alert("Kết quả giải nén", isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )) {
-                Button("Đóng", role: .cancel) { errorMessage = nil }
-            } message: {
-                Text(errorMessage ?? "Đã xảy ra lỗi.")
-            }
             .sheet(isPresented: $showingAddVaultApp) {
                 AddVaultAppSheet { name, bundleID, launchURL, appStoreURL, websiteURL, sourceFileName in
                     appVault.add(
