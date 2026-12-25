@@ -1289,122 +1289,263 @@ private struct AdminView: View {
 private struct CloudView: View {
     let title: String
     init(title: String = "Kho lưu trữ") { self.title = title }
+
     @StateObject private var localStore = FileStore()
     @State private var showingImporter = false
-    @State private var status = "Kho lưu trữ cục bộ sẵn sàng — không cần đăng nhập."
+    @State private var selectedFiles: Set<URL> = []
+    @State private var isSelecting = false
+    @State private var shareFile: ShareableFile?
+    @State private var exportFile: ExportableFile?
+    @State private var showingDeleteConfirmation = false
+    @State private var searchText = ""
+    @State private var status = "Kho lưu trữ cục bộ sẵn sàng — dùng chung với Thư viện."
     private let virtualQuotaBytes: Int64 = 99_999_000_000_000
 
-    private var usedBytes: Int64 {
-        localStore.files.reduce(Int64(0)) { total, url in
-            let values = try? url.resourceValues(forKeys: [.fileSizeKey])
-            return total + Int64(values?.fileSize ?? 0)
-        }
-    }
-
+    private var usedBytes: Int64 { localStore.libraryUsageBytes }
     private var usedPercent: Double {
         guard virtualQuotaBytes > 0 else { return 0 }
         return min(Double(usedBytes) / Double(virtualQuotaBytes), 1)
     }
+    private var visibleFiles: [URL] {
+        guard !searchText.isEmpty else { return localStore.files }
+        return localStore.files.filter { $0.lastPathComponent.localizedCaseInsensitiveContains(searchText) }
+    }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Kho lưu trữ miễn phí") {
+            List {
+                Section("Dung lượng kho") {
                     VStack(alignment: .leading, spacing: 9) {
                         HStack {
                             Label("Đã sử dụng", systemImage: "externaldrive.fill")
                             Spacer()
                             Text(ByteCountFormatter.string(fromByteCount: usedBytes, countStyle: .file))
-                                .font(.headline)
-                                .monospacedDigit()
+                                .font(.headline.monospacedDigit())
                         }
-                        ProgressView(value: usedPercent)
-                            .tint(.cyan)
+                        ProgressView(value: usedPercent).tint(.cyan)
                         HStack {
                             Text(String(format: "%.6f%% đã sử dụng", usedPercent * 100))
                             Spacer()
-                            Text("Còn \(ByteCountFormatter.string(fromByteCount: max(virtualQuotaBytes - usedBytes, 0), countStyle: .file))")
+                            Text("\(localStore.files.count) mục")
                         }
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         Text("\(String(format: "%.3f", Double(usedBytes) / 1_000_000_000)) / 99,999 GB")
                             .font(.caption.bold())
                             .foregroundStyle(.cyan)
-                        Text("\(localStore.files.count) tệp đang lưu trên iPhone.")
+                        Text("Kho tổng và Kho lưu trữ đọc cùng thư mục TrollStoreLibrary trên iPhone.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    Button {
-                        showingImporter = true
-                    } label: {
-                        Label("Thêm video / ảnh / tệp", systemImage: "plus.circle.fill")
+                    Button { showingImporter = true } label: {
+                        Label("Thêm ảnh / video / tệp", systemImage: "plus.circle.fill")
                     }
                     Button {
                         localStore.reload()
-                        status = "Đã cập nhật dung lượng đang dùng."
+                        status = "Đã làm mới danh sách và dung lượng."
                     } label: {
-                        Label("Làm mới dung lượng", systemImage: "arrow.clockwise")
+                        Label("Làm mới kho", systemImage: "arrow.clockwise")
                     }
                 }
-                Section("Tệp trong kho") {
-                    if localStore.files.isEmpty {
-                        Text("0 GB đã sử dụng. Kho hiện chưa có tệp.")
-                            .foregroundStyle(.secondary)
+
+                if isSelecting {
+                    Section("Thao tác với mục đã chọn (\(selectedFiles.count))") {
+                        HStack {
+                            Button {
+                                shareFile = ShareableFile(urls: Array(selectedFiles).sorted { $0.lastPathComponent < $1.lastPathComponent })
+                            } label: {
+                                Label("Chia sẻ", systemImage: "square.and.arrow.up")
+                            }
+                            .disabled(selectedFiles.isEmpty)
+                            Spacer()
+                            Button {
+                                exportFile = ExportableFile(urls: Array(selectedFiles).sorted { $0.lastPathComponent < $1.lastPathComponent })
+                            } label: {
+                                Label("Xuất", systemImage: "folder.badge.plus")
+                            }
+                            .disabled(selectedFiles.isEmpty)
+                        }
+                        Button(role: .destructive) {
+                            showingDeleteConfirmation = true
+                        } label: {
+                            Label("Xóa các mục đã chọn", systemImage: "trash")
+                        }
+                        .disabled(selectedFiles.isEmpty)
+                    }
+                }
+
+                Section("Tệp trong kho (\(visibleFiles.count))") {
+                    if visibleFiles.isEmpty {
+                        ContentUnavailableView(searchText.isEmpty ? "Kho đang trống" : "Không tìm thấy tệp",
+                                               systemImage: "tray",
+                                               description: Text(searchText.isEmpty ? "Thêm ảnh, video hoặc tệp để bắt đầu." : "Thử từ khóa khác."))
                     } else {
-                        ForEach(localStore.files, id: \.absoluteString) { url in
+                        ForEach(visibleFiles, id: \.standardizedFileURL.path) { url in
                             HStack(spacing: 10) {
-                                Image(systemName: ["mp4", "mov", "m4v", "avi", "mkv"].contains(url.pathExtension.lowercased()) ? "video.fill" : "doc.fill")
-                                    .foregroundStyle(.cyan)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(url.lastPathComponent).lineLimit(1)
-                                    let values = try? url.resourceValues(forKeys: [.fileSizeKey])
-                                    Text(ByteCountFormatter.string(fromByteCount: Int64(values?.fileSize ?? 0), countStyle: .file))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Button(role: .destructive) {
-                                    localStore.remove(url)
-                                    status = "Đã xóa \(url.lastPathComponent)."
+                                Button {
+                                    if isSelecting {
+                                        toggleSelection(url)
+                                    } else {
+                                        shareFile = ShareableFile(url: url)
+                                    }
                                 } label: {
-                                    Image(systemName: "trash")
+                                    HStack(spacing: 10) {
+                                        Image(systemName: symbol(for: url))
+                                            .font(.title3)
+                                            .foregroundStyle(.cyan)
+                                            .frame(width: 34)
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(url.lastPathComponent)
+                                                .lineLimit(1)
+                                                .foregroundStyle(.primary)
+                                            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                                            Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer(minLength: 4)
+                                        if isSelecting {
+                                            Image(systemName: selectedFiles.contains(url) ? "checkmark.circle.fill" : "circle")
+                                                .foregroundStyle(selectedFiles.contains(url) ? .cyan : .secondary)
+                                        } else {
+                                            Image(systemName: "square.and.arrow.up")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.borderless)
+                                .buttonStyle(.plain)
+                                if !isSelecting {
+                                    Menu {
+                                        Button {
+                                            shareFile = ShareableFile(url: url)
+                                        } label: {
+                                            Label("Chia sẻ", systemImage: "square.and.arrow.up")
+                                        }
+                                        Button {
+                                            exportFile = ExportableFile(urls: [url])
+                                        } label: {
+                                            Label("Lưu vào ứng dụng Tệp", systemImage: "folder")
+                                        }
+                                        Button(role: .destructive) {
+                                            selectedFiles = [url]
+                                            showingDeleteConfirmation = true
+                                        } label: {
+                                            Label("Xóa", systemImage: "trash")
+                                        }
+                                    } label: {
+                                        Image(systemName: "ellipsis.circle")
+                                            .font(.title3)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                            .contextMenu {
+                                Button {
+                                    shareFile = ShareableFile(url: url)
+                                } label: {
+                                    Label("Chia sẻ mục này", systemImage: "square.and.arrow.up")
+                                }
+                                Button {
+                                    exportFile = ExportableFile(urls: [url])
+                                } label: {
+                                    Label("Xuất sang Tệp", systemImage: "folder")
+                                }
+                                Button(role: .destructive) {
+                                    selectedFiles = [url]
+                                    showingDeleteConfirmation = true
+                                } label: {
+                                    Label("Xóa mục này", systemImage: "trash")
+                                }
                             }
                         }
                     }
                 }
+
                 Section("Trạng thái") {
-                    Text(status)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Text("99,999 GB là giới hạn hiển thị ảo miễn phí, không phải bộ nhớ vật lý hay Cloud trực tuyến. Mức đã dùng được tính theo kích thước thật của các tệp trong thư mục dữ liệu ứng dụng và ban đầu là 0 GB. Video không bị giới hạn thời lượng do ứng dụng đặt ra; thời lượng thực tế vẫn phụ thuộc dung lượng trống, định dạng và giới hạn của iOS.")
+                    Text(status).font(.footnote).foregroundStyle(.secondary)
+                    Text("99,999 GB là chỉ số dung lượng ảo hiển thị, không phải dung lượng vật lý hay máy chủ Cloud. Tệp vẫn chiếm dung lượng thật trên iPhone.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
+            .searchable(text: $searchText, prompt: "Tìm ảnh, video hoặc tên tệp")
             .navigationTitle(title)
-            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(isSelecting ? "Xong" : "Chọn") {
+                        isSelecting.toggle()
+                        if !isSelecting { selectedFiles.removeAll() }
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("Chọn tất cả") {
+                            isSelecting = true
+                            selectedFiles = Set(visibleFiles)
+                        }
+                        .disabled(visibleFiles.isEmpty)
+                        Button("Bỏ chọn tất cả") { selectedFiles.removeAll() }
+                            .disabled(selectedFiles.isEmpty)
+                        Button("Nhập tệp") { showingImporter = true }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                }
+            }
+            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls):
                     do {
                         try localStore.importFiles(urls)
-                        status = "Đã thêm \(urls.count) tệp vào kho miễn phí."
+                        status = "Đã nhập \(urls.count) mục. Kho tổng và Thư viện sẽ thấy cùng các tệp này."
                     } catch {
-                        status = "Không thể thêm tệp: \(error.localizedDescription)"
+                        status = "Không thể nhập tệp: \(error.localizedDescription)"
                     }
                 case .failure(let error):
-                    status = error.localizedDescription
+                    status = "Nhập tệp thất bại: \(error.localizedDescription)"
                 }
+            }
+            .sheet(item: $shareFile) { item in
+                ActivityShareSheet(items: item.urls)
+            }
+            .sheet(item: $exportFile) { item in
+                DocumentExportPicker(urls: item.urls)
+            }
+            .confirmationDialog("Xóa \(selectedFiles.count) mục khỏi kho?", isPresented: $showingDeleteConfirmation, titleVisibility: .visible) {
+                Button("Xóa vĩnh viễn", role: .destructive) {
+                    let targets = selectedFiles
+                    for url in targets { localStore.remove(url) }
+                    selectedFiles.removeAll()
+                    status = "Đã xóa \(targets.count) mục khỏi kho dùng chung."
+                }
+                Button("Hủy", role: .cancel) {}
+            } message: {
+                Text("Mục bị xóa khỏi thư mục dùng chung của Kho tổng và Thư viện trên thiết bị này.")
             }
             .onReceive(NotificationCenter.default.publisher(for: .trollStoreLibraryChanged)) { _ in
                 localStore.reload()
             }
             .onReceive(NotificationCenter.default.publisher(for: .trollStoreRefreshRequested)) { _ in
                 localStore.reload()
-                status = "Đã cập nhật dung lượng đang dùng."
+                status = "Đã làm mới dung lượng và danh sách."
             }
         }
+    }
+
+    private func toggleSelection(_ url: URL) {
+        if selectedFiles.contains(url) { selectedFiles.remove(url) }
+        else { selectedFiles.insert(url) }
+    }
+
+    private func symbol(for url: URL) -> String {
+        let ext = url.pathExtension.lowercased()
+        if isPhotoFile(url) { return "photo.fill" }
+        if isVideoFile(url) { return "video.fill" }
+        if ["mp3", "m4a", "aac", "wav", "aiff", "caf", "flac"].contains(ext) { return "music.note" }
+        if ["zip", "tar", "gz", "tgz"].contains(ext) { return "doc.zipper" }
+        return "doc.fill"
     }
 }
 
