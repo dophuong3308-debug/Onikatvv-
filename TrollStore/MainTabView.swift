@@ -130,6 +130,7 @@ private enum StoreTab: String, CaseIterable {
     case browser = "Trình duyệt"
     case vault = "Kho tổng"
     case mediaCloud = "Media Cloud"
+    case aiAssistant = "AI Assistant"
 
     var symbol: String {
         switch self {
@@ -143,6 +144,7 @@ private enum StoreTab: String, CaseIterable {
         case .browser: return "safari"
         case .vault: return "externaldrive.fill"
         case .mediaCloud: return "photo.on.rectangle.angled"
+        case .aiAssistant: return "sparkles"
         }
     }
 }
@@ -255,6 +257,11 @@ struct MainTabView: View {
                     MediaCloudView()
                         .tabItem { Label(StoreTab.mediaCloud.rawValue, systemImage: StoreTab.mediaCloud.symbol) }
                         .tag(StoreTab.mediaCloud)
+                    NavigationStack {
+                        TrollStoreAIAssistantView()
+                    }
+                    .tabItem { Label(StoreTab.aiAssistant.rawValue, systemImage: StoreTab.aiAssistant.symbol) }
+                    .tag(StoreTab.aiAssistant)
                 }
                 .tint(.cyan)
                 .toolbar(.hidden, for: .tabBar)
