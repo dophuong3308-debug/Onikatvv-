@@ -34,17 +34,13 @@ jobs:
   build:
     name: Build on macOS ${{ matrix.os_label }} / Xcode ${{ matrix.xcode_major }}
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
           - os_label: "27 Golden Gate"
             runner: xcode-27
             xcode_major: "27"
             publish_release: true
-          - os_label: "26"
-            runner: macos-26
-            xcode_major: "26"
-            publish_release: false
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout
