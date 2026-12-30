@@ -107,3 +107,7 @@ Google and Apple endpoints verify signed provider tokens server-side. Only verif
 - `DELETE /api/cloud/files/:id` Bearer token
 
 The API does not expose admin registration. Admin role is assigned only to the configured `ADMIN_EMAIL` at startup.
+
+## Optional in-app AI chat
+
+The authenticated endpoint `POST /api/ai/chat` proxies chat requests to an OpenAI-compatible chat-completions provider. Configure `AI_API_KEY`, `AI_MODEL`, and (optionally) `AI_API_BASE_URL` in the server environment. The provider key must remain on the server and must never be embedded in the iOS app or committed to Git. The endpoint requires a valid app bearer token, limits requests, bounds message count/size, and requires an HTTPS provider URL (HTTP is allowed only for localhost development). If the variables are not configured, it returns HTTP 503 rather than pretending that online AI is available.

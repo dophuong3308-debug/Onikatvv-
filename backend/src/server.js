@@ -379,6 +379,51 @@ app.delete("/api/cloud/files/:id",auth,async(req,res)=>{
  })();
  res.json({ok:true});
 });
+// Optional OpenAI-compatible chat proxy. Provider credentials remain on the server.
+app.post("/api/ai/chat",auth,rateLimit({windowMs:60_000,limit:20,standardHeaders:"draft-7",legacyHeaders:false}),async(req,res)=>{
+ const apiKey=String(process.env.AI_API_KEY||"").trim();
+ const model=String(process.env.AI_MODEL||"").trim();
+ const endpoint=String(process.env.AI_API_BASE_URL||"https://api.openai.com/v1/chat/completions").trim();
+ if(!apiKey || !model) return res.status(503).json({error:"AI chat is not configured on the server"});
+ let target;
+ try { target=new URL(endpoint); } catch { return res.status(503).json({error:"AI endpoint configuration is invalid"}); }
+ if(target.protocol!=="https:" && !(target.protocol==="http:" && ["localhost","127.0.0.1"].includes(target.hostname))) {
+  return res.status(503).json({error:"AI endpoint must use HTTPS"});
+ }
+ const incoming=Array.isArray(req.body?.messages)?req.body.messages:[];
+ const messages=incoming.slice(-20).map(item=>({
+  role:item?.role==="assistant"?"assistant":"user",
+  content:String(item?.content||"").slice(0,8000)
+ })).filter(item=>item.content.trim());
+ if(!messages.length || messages[messages.length-1].role!=="user") return res.status(400).json({error:"A user message is required"});
+ const payload={
+  model,
+  messages:[
+   {role:"system",content:"You are Troll Store VIP's in-app assistant. Explain app features accurately. Do not claim an integration is live unless the user supplied evidence. Distinguish local storage from remote cloud storage and unsigned IPA files from signed installable apps. Respond in the user's language."},
+   ...messages
+  ]
+ };
+ try {
+  const response=await fetch(target,{
+   method:"POST",
+   headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","Accept":"application/json"},
+   body:JSON.stringify(payload),
+   signal:AbortSignal.timeout(45_000)
+  });
+  const data=await response.json().catch(()=>null);
+  if(!response.ok) {
+   console.error("AI provider returned",response.status);
+   return res.status(502).json({error:"AI provider request failed"});
+  }
+  const answer=String(data?.choices?.[0]?.message?.content||"").trim();
+  if(!answer) return res.status(502).json({error:"AI provider returned an empty response"});
+  res.json({reply:answer,model:String(data?.model||model)});
+ } catch(error) {
+  console.error("AI provider request failed",error.name||"Error");
+  res.status(502).json({error:"AI service is temporarily unavailable"});
+ }
+});
+
 app.use((err,_req,res,_next)=>{
  if(err instanceof multer.MulterError) return res.status(err.code==="LIMIT_FILE_SIZE"?413:400).json({error:err.message});
  console.error("Unhandled API error",err.message);
